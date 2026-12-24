@@ -40,6 +40,7 @@ It does this with two ideas:
 
 | Path | What it is | Status |
 |---|---|---|
+| [`app/`](app) | **The workspace.** Infinite node canvas, layers, timeline, code view, and an agent you talk to. Plain HTML, CSS and JavaScript, no build step. | Prototype |
 | [`src/`](src) | **The graph core.** Zero-dependency TypeScript engine: layered nodes, flow edges, conditional parts, decisions, ledger, needs, level-of-detail views, validation, audit log. | Working, tested |
 | [`demo/`](demo) | **Architect view.** Interactive web app running on the core. [Live](https://belovedtemitope.github.io/abstractCORE/demo/). | Working |
 | [`examples/`](examples) | Two sample projects as `.acore.json` files, one from each prototype, running on the same engine. | Working |
@@ -47,7 +48,7 @@ It does this with two ideas:
 | `acore` CLI | `status`, `tree --depth N`, `ledger`, `next`, `answer`, `skip`, `accept`, `override`, `mermaid`, `validate`. | Working |
 | [`prototype/`](prototype) | The two original interactive prototypes the core was extracted from. | Preserved as-is |
 
-The AI in the demo is a **prepared sample**: the AI's decisions are already in the example files. Live model integration, where you describe intent and an LLM proposes the graph, is the next milestone. See [ROADMAP.md](ROADMAP.md).
+The AI in [`demo/`](demo) is a **prepared sample**: the AI's decisions are already in the example files. The workspace in [`app/`](app) talks to a live model. It keeps its own project format for now and does not yet run on the graph core. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

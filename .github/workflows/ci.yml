@@ -17,6 +17,8 @@ jobs:
       - name: Validate example projects
         run: |
           for f in examples/*.acore.json; do node dist/cli.js validate "$f"; done
+      - name: Workspace scripts parse
+        run: for f in app/*.js; do node --check "$f"; done
       - name: Demo bundle is up to date
         run: |
           npm run demo
