@@ -11,7 +11,8 @@ const W = 224, SY = 13, MAX_DEPTH = 10, RUN_CAP = 40;
 
 let doc = null, at = null, layer = 0, sel = null, selEdge = null, tech = false;   // at: node we are inside; layer>0: whole-layer view
 let cam = { x: 0, y: 0, k: 1 }, cams = {}, undo = [], redo = [], busy = null, queue = [], glow = new Set(), fresh = new Set(), offs = {};
-let tab = "graph", openFiles = [], cur = null, shut = new Set();
+let tab = "graph", openFiles = [], cur = null, shut = new Set(), spot = null, jump = 0, lastPlace = "";   /* spot: the part of the graph the open code belongs to */
+let tap = null, entered = -1e4, waiting = 0;
 let voice = null, downloads = null, db = null, listening = false, heard = "", heardTimer = 0, running = false, stopRun = false;
 
 /* ---------- storage: this browser always, plus the artifact's own store when there is one ---------- */
@@ -115,7 +116,7 @@ function apply(ops, who, home, deep) {
       const mine = deep && n.by !== "agent";
       if (!mine) { if (clip(o.title, 80)) n.title = clip(o.title, 80); if ("note" in o) n.note = clip(o.note, 600); }
       if (o.tech) n.tech = clip(o.tech, 80);
-      if (o.code) { n.code = code20(o.code); n.lang = clip(o.lang, 20); if (base(o.file)) n.file = base(o.file); }
+      if (o.code && !n.src) { n.code = code20(o.code); n.lang = clip(o.lang, 20); if (base(o.file)) n.file = base(o.file); }
       if (moment(o.from)) n.from = moment(o.from); if (moment(o.until)) n.until = moment(o.until);
       if ("parent" in o && !deep) { const p = real(o.parent); if ((o.parent === null || p) && p !== n.parent && !under(n.id).includes(p)) { n.parent = p; delete n.x; delete n.y; parents.add(p); } }
       touched.add(n.id);
@@ -191,7 +192,7 @@ function chrome() {
   $("rail").hidden = tab === "code";
   const g = gaps().length; $("gapsBtn").hidden = !g; $("gapsBtn").textContent = g === 1 ? "1 gap needs you" : g + " gaps need you";
   $("undo").disabled = !undo.length || running; $("redo").disabled = !redo.length || running;
-  $("plain").setAttribute("aria-pressed", !tech); $("tech").setAttribute("aria-pressed", tech);
+  $("plain").setAttribute("aria-pressed", tab !== "code" && !tech); $("tech").setAttribute("aria-pressed", tab !== "code" && tech); $("asCode").setAttribute("aria-pressed", tab === "code");
   $("empty").hidden = shown().length > 0; $("empty").textContent = at && !layer ? "Nothing in here yet. Double-click to add a part, or ask the agent to go deeper." : "Say something to the agent, or double-click to place the first node.";
   const t = doc.time, on = t.on && t.moments.length; $("work").classList.toggle("timed", !!on); $("time").hidden = !on || tab === "code";
   if (on) {
@@ -219,7 +220,7 @@ const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === (cur || "") ? "sel
 function inspect() {
   const box = $("inspect"), n = doc.nodes[sel], e = doc.edges.find(e => e.id === selEdge), f = document.activeElement;
   if (box.contains(f) && f.id && box.dataset.k === String(sel || selEdge) && /INPUT|TEXTAREA/.test(f.tagName)) return;
-  box.hidden = tab === "code" || (!n && !e); box.dataset.k = String(sel || selEdge); $("work").classList.toggle("sheet", !box.hidden); if (box.hidden) return;
+  box.hidden = tab === "code" || !!waiting || (!n && !e); box.dataset.k = String(sel || selEdge); $("work").classList.toggle("sheet", !box.hidden); if (box.hidden) return;
   if (e) {
     box.innerHTML = `<div class="top"><span>${esc(label(doc.nodes[e.from]))} to ${esc(label(doc.nodes[e.to]))}</span><button class="ico" data-a="close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div><label for="el">What passes between them</label><input id="el" value="${esc(e.label)}"><label for="es">Line</label><select id="es">${[["solid", "Solid: something passes along"], ["thin", "Thin: a looser relation"], ["glow", "Glowing: the path to follow"], ["broken", "Broken: unsettled, or leads outside"]].map(([v, t]) => opt(v, t, e.line)).join("")}</select><div class="row"><button data-a="flip">Turn around</button><button class="danger" data-a="cut">Disconnect</button></div>`;
     return;
@@ -231,7 +232,7 @@ function inspect() {
   <label for="nt">Name</label><input id="nt" value="${esc(n.title)}"><label for="nn">In plain words</label><textarea id="nn">${esc(n.note)}</textarea><label for="nc">Technical name</label><input id="nc" value="${esc(n.tech)}">
   <label for="nk">Kind</label><select id="nk">${opt("part", "A part of it", n.kind)}${opt("note", "A loose note", n.kind)}${opt("outside", "Someone else's (service, library)", n.kind)}</select>
   ${doc.time.on && m ? `<label for="ns">What is true at “${esc(m.name)}”</label><textarea id="ns">${esc(n.states?.[m.id] || "")}</textarea><label for="nf">Appears</label><select id="nf">${opt("", "From the start", n.from)}${ms.map(m => opt(m.id, m.name, n.from)).join("")}</select><label for="nu">Last seen</label><select id="nu">${opt("", "Stays to the end", n.until)}${ms.map(m => opt(m.id, m.name, n.until)).join("")}</select>` : ""}
-  ${n.code != null ? `<label for="ncode">Code${n.lang ? " (" + esc(n.lang) + ")" : ""}</label><textarea id="ncode" class="code" spellcheck="false">${esc(n.code)}</textarea>` : ""}
+  ${n.code != null && !n.src ? `<label for="ncode">Code${n.lang ? " (" + esc(n.lang) + ")" : ""}</label><textarea id="ncode" class="code" spellcheck="false">${esc(n.code)}</textarea>` : ""}
   ${links.length ? `<label>Connected to</label><ul>${links.map(e => { const o = doc.nodes[e.from === n.id ? e.to : e.from]; return `<li><button data-j="${esc(o.id)}">${esc(label(o))}${e.label ? ", “" + esc(e.label) + "”" : ""}</button></li>`; }).join("")}</ul>` : ""}
   <div class="row"><button class="go" data-a="in">Go inside</button><button data-a="code">${n.code ? "Open its code" : "See in code"}</button><button data-a="deep">Go one deeper</button><button data-a="help">Suggest</button>${n.by === "agent" ? `<button data-a="keep">Make it mine</button>` : ""}<button class="danger" data-a="del">Delete</button></div>`;
 }
@@ -313,14 +314,29 @@ function up(ev) {
     wires(); if (!t) addMenu(ev.clientX, ev.clientY, id => { const [from, to] = link(id); doc.edges.push({ id: uid("e"), from, to, label: "", line: "solid", by: "you" }); }, doc.nodes[d.id].parent); return;
   }
   if (d.id && d.moved && !d.sock) { undo.push(d.before); redo = []; return save(); }
-  if (!d.moved) { if (document.activeElement !== document.body) document.activeElement.blur(); sel = d.id || null; selEdge = d.edge || null; render(); if (d.id) { const el = $("nodes").querySelector(`[data-id="${CSS.escape(d.id)}"]`); el?.focus({ preventScroll: true }); uncover(el); } }
+  if (!d.moved) { if (document.activeElement !== document.body) document.activeElement.blur(); sel = d.id || null; selEdge = d.edge || null;
+    /* hold the details panel back a moment, so nothing moves under a second click */
+    clearTimeout(waiting); waiting = 0;
+    if (d.id) { const id = d.id, find = () => $("nodes").querySelector(`[data-id="${CSS.escape(id)}"]`); tap = { id, t: ev.timeStamp, x: ev.clientX, y: ev.clientY }; waiting = setTimeout(() => { waiting = 0; if (doc && sel === id) { inspect(); uncover(find()); } }, 320); render(); find()?.focus({ preventScroll: true }); } else render(); }
 }
+/* a second click in the same place goes inside, even if the panel has opened over the node by then */
+addEventListener("pointerdown", ev => {
+  const t = tap; tap = null; if (!doc || !t || ev.button !== 0 || tab === "code" || ev.timeStamp - t.t > 520 || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) > 9 || ev.target.closest("#agent,#bar,.pop,dialog")) return;
+  ev.preventDefault(); ev.stopPropagation(); clearTimeout(waiting); waiting = 0; entered = ev.timeStamp; enter(t.id);
+}, true);
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 /* pointer capture retargets click and dblclick to the canvas, so look up what is under the pointer */
-canvas.addEventListener("click", ev => { const b = ev.target.closest(".in"); if (b) enter(b.closest(".node").dataset.id); });
-canvas.addEventListener("dblclick", ev => { const n = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.(".node"); n ? enter(n.dataset.id) : addMenu(ev.clientX, ev.clientY); });
+canvas.addEventListener("click", ev => { if (ev.timeStamp - entered < 600) return; const b = ev.target.closest(".in"); if (b) enter(b.closest(".node").dataset.id); });
+canvas.addEventListener("dblclick", ev => { if (ev.timeStamp - entered < 600) return; const n = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.(".node"); n ? enter(n.dataset.id) : addMenu(ev.clientX, ev.clientY); });
 canvas.addEventListener("contextmenu", ev => { ev.preventDefault(); addMenu(ev.clientX, ev.clientY); });
-function enter(id) { const n = doc.nodes[id]; if (!n) return; if (n.code && !kids(id).length) { openFile(id); return setTab("code"); } go(id); }
+/* Parts inside: go down a layer. Nothing beneath: open it in the code view, when this is a project with code. */
+const hasCode = () => ["software", "library"].includes(doc.template) || Object.values(doc.nodes).some(n => n.code);
+function enter(id) {
+  const n = doc.nodes[id]; if (!n) return;
+  if (kids(id).length || n.kind === "note" || !(n.code || hasCode())) return go(id);
+  if (repo() && !n.src) { sel = id; selEdge = null; render(); return toast(`“${n.title}” is someone else's, so its code isn't in this project`); }
+  sel = id; openFile(id); setTab("code");
+}
 
 function pop(html, x, y, right) { const m = $("menu"); m.innerHTML = html; m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.max(8, Math.min(innerWidth - w - 8, right ? x - w : x)) + "px"; m.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + "px"; m.querySelector("button,input")?.focus(); }
 function closePop() { $("menu").hidden = true; $("menu").onclick = $("menu").onchange = null; $("gear").setAttribute("aria-expanded", false); $("out").setAttribute("aria-expanded", false); }
@@ -376,8 +392,9 @@ function settle(r) {
 function talk(text, quiet) {
   text = clip(text, 12000); if (!text) return; if (!Agent.ready) { $("box").value = text; return connect(); }
   if (!quiet) post("you", text); if (busy || running) { queue.push(text); return; }
-  work("Placing it on the canvas", () => Agent.talk(doc, focusNow(), text, tab === "code" ? doc.nodes[cur] : null), settle);
+  work("Placing it on the canvas", () => Agent.talk(doc, focusNow(), text, lookingAt()), settle);
 }
+const lookingAt = () => { if (tab !== "code" || !cur) return null; if (!repo()) return doc.nodes[cur]; const n = doc.nodes[spot], t = textAt(cur.slice(1)); return { real: cur.slice(1), title: n ? n.title : "the whole file", code: n?.code || t.slice(0, 16000) }; };
 const focusNow = () => tab === "code" && doc.nodes[cur] ? doc.nodes[cur].parent : layer ? null : at;
 function stuck(n) { if (busy || running) return; work("Looking for ways forward", () => Agent.stuck(doc, layer ? null : at, n && n.title), r => post("agent", clip(r.say, 400) || "Here are some ways it could go.", { sug: cleanSug(r.suggestions) })); }
 $("log").addEventListener("click", ev => {
@@ -477,8 +494,30 @@ function connect() {
 /* ---------- the code tab: the same graph, seen as folders and files ---------- */
 const EXT = { javascript: "js", js: "js", jsx: "jsx", typescript: "ts", ts: "ts", tsx: "tsx", python: "py", py: "py", java: "java", csharp: "cs", "c#": "cs", cs: "cs", cpp: "cpp", "c++": "cpp", c: "c", go: "go", rust: "rs", rs: "rs", ruby: "rb", php: "php", lua: "lua", luau: "luau", verse: "verse", swift: "swift", kotlin: "kt", sql: "sql", html: "html", css: "css", json: "json", yaml: "yaml", bash: "sh", sh: "sh" };
 const slug = n => (clip(n.tech || n.title, 50).replace(/\.[a-z]{1,5}$/i, "").replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "") || "part");
+/* Real files. When a project comes from an existing codebase, the code side shows its own tree, and each node points at the lines it stands for. */
+const repo = () => (doc.source && EXAMPLES.find(x => x.id === doc.source)?.files) || null;
+const textAt = p => doc.edits?.[p] ?? repo()[p];
+const LANG = { py: "python", md: "markdown", js: "javascript", ts: "typescript" };
+function realFiles(all) {
+  const out = [], paths = Object.keys(repo()), walk = (dir, d) => {
+    const here = paths.filter(p => p.startsWith(dir)).map(p => p.slice(dir.length)), dirs = [...new Set(here.filter(p => p.includes("/")).map(p => p.split("/")[0]))].sort();
+    dirs.forEach(n => { const id = "/" + dir + n; out.push({ id, folder: true, name: n, path: dir + n + "/", d }); if (all || !shut.has(id)) walk(dir + n + "/", d + 1); });
+    here.filter(p => !p.includes("/")).sort((a, b) => a.localeCompare(b)).forEach(n => { const path = dir + n, e = /\.(\w+)$/.exec(n)?.[1]; out.push({ id: "/" + path, name: n, path, d, n: { id: "/" + path, title: path, note: "", code: textAt(path), lang: LANG[e] || "text", by: doc.edits?.[path] != null ? "you" : "agent", real: true } }); });
+  };
+  walk("", 0); return out;
+}
+/* the lines a node stands for, found again by their text if the file has been edited */
+function linesOf(n) {
+  if (!n?.src || !repo()) return []; const [p, rs] = n.src, was = repo()[p], now = textAt(p); if (was === now) return rs;
+  const L = was.split("\n"); return rs.map(([a, b]) => { const t = L.slice(a - 1, b).join("\n"), i = now.indexOf(t); if (i < 0) return null; const x = now.slice(0, i).split("\n").length; return [x, x + b - a]; }).filter(Boolean);
+}
+function symbols(code, lang) {
+  const md = lang === "markdown", re = md ? /^(#{1,4})\s+(.+)/ : /^(\s*)(?:(?:export|default|public|private|protected|static|abstract|async|local|pub)\s+)*(class|interface|struct|enum|def|function|func|fn)\s+([\w.:$]+)/;
+  let fence = false; return code.split("\n").map((l, i) => { if (md && l.startsWith("```")) fence = !fence; const m = !fence && re.exec(l); return m && (md ? { line: i + 1, d: m[1].length - 1, kind: "", name: m[2] } : { line: i + 1, d: Math.min(4, Math.round(m[1].replace(/\t/g, "    ").length / (/^(python|py|java|csharp|cs)$/.test(lang) ? 4 : 2))), kind: /class|interface|struct|enum/.test(m[2]) ? m[2] : "ƒ", name: m[3] }); }).filter(Boolean);
+}
 /* A node with nodes inside is a folder; a node without is a file. A folder that has code of its own keeps it in an index file. */
 function project() {
+  if (repo()) return realFiles(project.all);
   const out = [], walk = (p, dir, d) => {
     const used = new Set(), name = (s, e) => { let t = s + e, i = 2; while (used.has(t.toLowerCase())) t = `${s}-${i++}${e}`; used.add(t.toLowerCase()); return t; };
     kids(p).filter(n => n.kind !== "note").sort((a, b) => (kids(b.id).length > 0) - (kids(a.id).length > 0) || slug(a).localeCompare(slug(b))).forEach(n => {
@@ -493,38 +532,80 @@ function project() {
 const everyFile = () => { project.all = true; const l = project().filter(f => !f.folder); project.all = false; return l; };
 const KEY = /^(abstract|and|as|async|await|break|case|catch|class|const|continue|def|default|do|elif|else|end|enum|export|extends|False|false|finally|fn|for|from|func|function|if|implements|import|in|interface|is|lambda|let|local|match|new|nil|None|not|null|or|package|private|public|raise|return|self|static|struct|super|switch|then|this|throw|True|true|try|type|undefined|using|var|void|while|with|yield|SELECT|FROM|WHERE|INSERT|UPDATE|CREATE|TABLE)$/;
 function paint(code, lang) {
+  if (/^(markdown|md|text)$/.test(lang || "")) return esc(code) + "\n";
   const hash = /^(py|python|rb|ruby|sh|bash|yaml|php)$/i.test(lang || ""), dash = /^(lua|luau|sql)$/i.test(lang || "");
-  const re = new RegExp(`(${hash ? "#.*" : dash ? "--.*" : "//.*|/\\*[\\s\\S]*?\\*/"})|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|\\b(\\d[\\d.]*)\\b|([A-Za-z_$][\\w$]*)`, "g");
+  const re = new RegExp(`(${hash ? "#.*" : dash ? "--.*" : "//.*|/\\*[\\s\\S]*?\\*/"})|(${hash ? `"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|` : ""}"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|\\b(\\d[\\d.]*)\\b|([A-Za-z_$][\\w$]*)`, "g");
   let o = "", i = 0; for (const m of code.matchAll(re)) { o += esc(code.slice(i, m.index)); const c = m[1] ? "c" : m[2] ? "s" : m[3] ? "n" : KEY.test(m[4]) ? "k" : /^\s*\(/.test(code.slice(m.index + m[0].length, m.index + m[0].length + 4)) ? "f" : ""; o += c ? `<i class="${c}">${esc(m[0])}</i>` : esc(m[0]); i = m.index + m[0].length; } return o + esc(code.slice(i)) + "\n";
 }
 function setTab(t) {
   tab = t; $("tabGraph").setAttribute("aria-selected", t === "graph"); $("tabCode").setAttribute("aria-selected", t === "code"); $("ide").hidden = t !== "code"; ["canvas", "tools"].forEach(x => $(x).hidden = t === "code"); $("work").classList.toggle("coding", t === "code");
-  if (t === "code" && !cur) { const f = everyFile(), a = f.find(x => x.id === sel) || f.find(x => x.n.code); if (a) return openFile(a.id); } render();
+  if (t === "code") {
+    const place = sel || at || ""; if (place && (place !== lastPlace || !cur)) openFile(place);
+    if (!cur) { const f = everyFile(), a = repo() ? f.find(x => x.id === "/" + EXAMPLES.find(x => x.id === doc.source).main) : f.find(x => x.n.code); if (a) openFile(a.id); }
+  }
+  render();
 }
-function openFile(id) { if (!everyFile().some(f => f.id === id)) { const f = everyFile().find(f => under(id).includes(f.id)); if (!f) return; id = f.id; } for (let n = doc.nodes[doc.nodes[id].parent]; n; n = doc.nodes[n.parent]) shut.delete(n.id); if (!openFiles.includes(id)) openFiles.push(id); cur = id; if (tab === "code") render(); }
+function openFile(id) {
+  lastPlace = sel || at || "";
+  if (repo()) {
+    const n = doc.nodes[id];
+    if (n) { const t = n.src ? n : under(id).map(x => doc.nodes[x]).find(x => x.src); if (!t) { if (cur || tab === "code") toast(`“${n.title}” isn't part of these files`); return; } spot = id; id = "/" + t.src[0]; jump = linesOf(n).at(-1)?.[0] || 1;   /* the last stretch is where it does its work; earlier ones set it up */ } else { spot = null; if (id !== cur) jump = 1; }
+    for (let p = id.lastIndexOf("/"); p > 0; p = id.lastIndexOf("/", p - 1)) shut.delete(id.slice(0, p));
+  } else {
+    if (!everyFile().some(f => f.id === id)) { const f = everyFile().find(f => under(id).includes(f.id)); if (!f) return; id = f.id; }
+    for (let n = doc.nodes[doc.nodes[id].parent]; n; n = doc.nodes[n.parent]) shut.delete(n.id);
+  }
+  if (!openFiles.includes(id)) openFiles.push(id); cur = id; if (tab === "code") render();
+}
+/* line maths shared by the highlight, the outline and the caret */
+const lineH = () => parseFloat(getComputedStyle($("src")).lineHeight) || 22;
+function toLine(l) { $("src").scrollTop = Math.max(0, (l - 4) * lineH()); $("src").scrollLeft = 0; roll(); }
+function where(n) {
+  const p = doc.nodes[spot], real = n.real;
+  $("where").innerHTML = real ? (p ? `<div><b>${esc(label(p))}</b><p>${esc(p.note)}</p></div><button data-show="${esc(p.id)}">Show in graph</button>` : `<div><b>${esc(n.title)}</b><p>Click a line to see which part of the graph it belongs to.</p></div>`) : `<div><b>${esc(n.title)}</b><p>${esc(n.note)}</p></div><button data-show="${esc(n.id)}">Show in graph</button>`;
+  const h = lineH(); $("band").innerHTML = real && p?.src && "/" + p.src[0] === cur ? linesOf(p).map(([a, b]) => `<div style="top:${12 + (a - 1) * h}px;height:${(b - a + 1) * h}px"></div>`).join("") : "";
+}
+function caret() {
+  if (!repo() || !cur) return; const l = $("src").value.slice(0, $("src").selectionStart).split("\n").length;
+  const size = n => linesOf(n).reduce((t, [a, b]) => t + b - a + 1, 0), hit = Object.values(doc.nodes).filter(n => n.src && "/" + n.src[0] === cur && linesOf(n).some(([a, b]) => l >= a && l <= b)).sort((a, b) => size(a) - size(b))[0];
+  spot = hit ? hit.id : null; where(everyFile().find(f => f.id === cur).n); outlineAt(l);
+}
+function outlineAt(l) { let on = null; $("symbols").querySelectorAll("button").forEach(b => { b.classList.remove("on"); if (+b.dataset.line <= l) on = b; }); on?.classList.add("on"); }
 function shutFile(id) { const i = openFiles.indexOf(id); openFiles = openFiles.filter(x => x !== id); if (cur === id) cur = openFiles[Math.min(i, openFiles.length - 1)] || null; render(); }
+const tint = id => doc.nodes[id] ? type(doc.nodes[id]) : doc.edits?.[id.slice(1)] != null ? "you" : "sys";
 function ide() {
   const every = everyFile(), q = $("find").value.trim().toLowerCase(), ids = new Set(every.map(f => f.id)); openFiles = openFiles.filter(id => ids.has(id)); if (!ids.has(cur)) cur = openFiles[0] || null;
   const list = q ? every.filter(f => f.path.toLowerCase().includes(q) || (f.n.code || "").toLowerCase().includes(q) || f.n.title.toLowerCase().includes(q)).map(f => ({ ...f, name: f.path, d: 0 })) : project();
   const cls = f => f.folder ? "dir" : f.n.gap ? "gap" : f.n.kind === "outside" && !f.n.code ? "ext" : f.n.code ? "" : "none";
-  const top = $("tree").scrollTop; $("tree").innerHTML = list.map(f => `<button class="t-${type(doc.nodes[f.id])} ${cls(f)} ${!f.folder && f.id === cur ? "on" : ""}" data-${f.folder ? "dir" : "file"}="${esc(f.id)}" style="padding-left:${12 + f.d * 15}px" ${f.folder ? `aria-expanded="${!shut.has(f.id)}"` : ""} title="${esc(doc.nodes[f.id].title)}">${esc(f.name)}</button>`).join("") || `<p>${q ? "Nothing matches." : "No parts yet. Describe the project and its folders appear here."}</p>`; $("tree").scrollTop = top;
-  $("files").innerHTML = openFiles.map(id => { const f = every.find(f => f.id === id); return `<span class="t-${type(doc.nodes[id])} ${id === cur ? "on" : ""}"><button role="tab" aria-selected="${id === cur}" data-file="${esc(id)}">${esc(f.name)}</button><button class="ico" data-shut="${esc(id)}" aria-label="Close ${esc(f.name)}"><svg><use href="#i-x"/></svg></button></span>`; }).join("");
+  const top = $("tree").scrollTop; $("tree").innerHTML = list.map(f => `<button class="t-${tint(f.id)} ${cls(f)} ${!f.folder && f.id === cur ? "on" : ""}" data-${f.folder ? "dir" : "file"}="${esc(f.id)}" style="padding-left:${12 + f.d * 15}px" ${f.folder ? `aria-expanded="${!shut.has(f.id)}"` : ""} title="${esc(doc.nodes[f.id]?.title || f.path)}">${esc(f.name)}</button>`).join("") || `<p>${q ? "Nothing matches." : "No parts yet. Describe the project and its folders appear here."}</p>`; $("tree").scrollTop = top;
+  $("files").innerHTML = openFiles.map(id => { const f = every.find(f => f.id === id); return `<span class="t-${tint(id)} ${id === cur ? "on" : ""}"><button role="tab" aria-selected="${id === cur}" data-file="${esc(id)}">${esc(f.name)}</button><button class="ico" data-shut="${esc(id)}" aria-label="Close ${esc(f.name)}"><svg><use href="#i-x"/></svg></button></span>`; }).join("");
   const f = every.find(f => f.id === cur), n = f && f.n, has = !!(n && n.code != null); $("pad").hidden = !has; $("nofile").hidden = has;
-  $("where").hidden = !f; if (f) $("where").innerHTML = `<div><b>${esc(n.title)}</b><p>${esc(n.note)}</p></div><button data-show="${esc(n.id)}">Show in graph</button>`;
-  if (has && ($("src").dataset.id !== cur || $("src").value !== n.code)) { $("src").dataset.id = cur; $("src").value = n.code; repaint(n); $("src").scrollTop = $("src").scrollLeft = 0; } if (!has) $("src").dataset.id = "";
-  if (!has) $("nofile").innerHTML = !f ? `<b>${every.length ? "Pick a file on the left" : "Nothing to show yet"}</b><p>Every part of your graph has a place here: parts that hold others are folders, and the smallest parts are files.</p>` : n.kind === "outside" ? `<b>This belongs to someone else</b><p>It's a service or library your project uses, so its code isn't kept here.</p>` : n.gap ? `<b>${esc(n.gap.question)}</b><p>This is waiting for your answer before any code is written.</p><button data-show="${esc(n.id)}">Answer it</button>` : `<b>No code yet</b><p>The part exists in your graph, but nothing has been written for it.</p><button class="go" data-write="${esc(n.id)}">Have the agent write it</button> <button data-own="${esc(n.id)}">Write it myself</button>`;
-  const w = every.filter(f => f.n.code).length; $("status").textContent = `${w} of ${every.length} files written` + (has ? (doc.credit && n.by === "agent" ? `. ${doc.credit}` : `, this one ${n.by === "agent" ? "by the agent" : "yours"}`) + (n.lang ? ", " + n.lang : "") : "");
+  $("where").hidden = !f;
+  if (has && ($("src").dataset.id !== cur || $("src").value !== n.code)) { $("src").dataset.id = cur; $("src").value = n.code; repaint(n); if (!jump) jump = 1; }
+  if (!has) $("src").dataset.id = "";
+  if (f) where(n);
+  const sy = has ? symbols(n.code, (n.lang || "").toLowerCase()) : []; $("symbols").hidden = !sy.length; $("symbols").innerHTML = `<b>In this file</b>` + sy.map(x => `<button data-line="${x.line}" style="padding-left:${14 + x.d * 14}px" title="${esc(x.name)}">${x.kind ? `<i>${x.kind}</i>` : ""}${esc(x.name)}</button>`).join("");
+  if (has && jump) { toLine(jump); outlineAt(jump); jump = 0; }
+  if (!has) $("nofile").innerHTML = !f ? `<b>${every.length ? "Pick a file on the left" : "Nothing to show yet"}</b><p>Every part of your graph has a place here: parts that hold others are folders, and the smallest parts are files.</p>` : n.kind === "outside" ? `<b>This belongs to someone else</b><p>It's a service or library your project uses, so its code isn't kept here.</p>` : n.gap ? `<b>${esc(n.gap.question)}</b><p>This is waiting for your answer before any code is written.</p><button data-show="${esc(n.id)}">Answer it</button>` : `<b>No code yet</b><p>The part exists in your graph, but nothing has been written for it.</p><button class="go" data-write="${esc(n.id)}">Have the agent write it</button> <button data-own="${esc(n.id)}">Write it myself</button> <button data-inside="${esc(n.id)}">Add parts inside it</button>`;
+  const w = every.filter(f => f.n.code).length; $("status").textContent = repo() ? `${every.length} files. ${doc.credit || ""}${has && n.by === "you" ? ". You have changed this file" : ""}` : `${w} of ${every.length} files written` + (has ? (doc.credit && n.by === "agent" ? `. ${doc.credit}` : `, this one ${n.by === "agent" ? "by the agent" : "yours"}`) + (n.lang ? ", " + n.lang : "") : "");
 }
 function repaint(n) { $("ink").innerHTML = paint($("src").value, n.lang); $("nums").textContent = $("src").value.split("\n").map((_, i) => i + 1).join("\n") + "\n"; roll(); }
-function roll() { $("ink").style.transform = `translate(${-$("src").scrollLeft}px,${-$("src").scrollTop}px)`; $("nums").style.transform = `translateY(${-$("src").scrollTop}px)`; }
+function roll() { $("ink").style.transform = `translate(${-$("src").scrollLeft}px,${-$("src").scrollTop}px)`; $("nums").style.transform = $("band").style.transform = `translateY(${-$("src").scrollTop}px)`; }
 let srcT = 0, srcOpen = null;
 $("src").addEventListener("scroll", roll); $("src").addEventListener("blur", () => { srcOpen = null; if (doc && tab === "code") ide(); });
+["click", "keyup"].forEach(e => $("src").addEventListener(e, caret));
+$("src").addEventListener("input", () => {
+  if (!repo() || !cur) return; const p = cur.slice(1), v = $("src").value; if (srcOpen !== cur) { mark(); srcOpen = cur; }
+  doc.edits = { ...doc.edits, [p]: v }; if (v === repo()[p]) delete doc.edits[p]; const n = everyFile().find(f => f.id === cur).n; repaint(n); where(n); clearTimeout(srcT); srcT = setTimeout(() => doc && save(false), 500);
+});
 $("src").addEventListener("input", () => { const n = doc.nodes[cur]; if (!n) return; if (srcOpen !== cur) { mark(); srcOpen = cur; } n.code = $("src").value.slice(0, 20000); if (n.code !== $("src").value) { toast("Files stop at 20,000 characters here"); $("src").value = n.code; } n.by = "you"; repaint(n); clearTimeout(srcT); srcT = setTimeout(() => doc && save(false), 500); });
 $("src").addEventListener("keydown", ev => { if (ev.key === "Tab" && !ev.shiftKey) { ev.preventDefault(); const t = ev.target; t.setRangeText("  ", t.selectionStart, t.selectionEnd, "end"); t.dispatchEvent(new Event("input")); } });
 $("find").addEventListener("input", ide);
 $("ide").addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return; const s = b.dataset;
+  if (s.line) { const l = +s.line, i = $("src").value.split("\n").slice(0, l - 1).join("\n").length + (l > 1 ? 1 : 0); $("src").focus({ preventScroll: true }); $("src").setSelectionRange(i, i); toLine(l); return caret(); }
   if (s.dir) { shut.has(s.dir) ? shut.delete(s.dir) : shut.add(s.dir); return ide(); } if (s.file) return openFile(s.file); if (s.shut) return shutFile(s.shut); if (s.show) return reveal(s.show);
+  if (s.inside) { setTab("graph"); return go(s.inside); }
   if (s.own) { change(() => { const n = doc.nodes[s.own]; n.code = ""; n.lang ||= "javascript"; n.by = "you"; }); return $("src").focus(); }
   if (s.write) {
     if (busy || running) return toast("Let the agent finish first"); const n = doc.nodes[s.write];
@@ -532,7 +613,8 @@ $("ide").addEventListener("click", ev => {
     work(`Writing ${n.title}`, () => Agent.write(doc, n, near), r => { mark(); const by = n.by; apply((r.ops || []).filter(o => o && (o.op === "gap" || (o.op === "update" && o.id === n.id))), "agent", n.parent, true); if (by === "template" && n.code) n.by = "agent"; post("agent", clip(r.say, 500) || `Wrote ${n.title}.`); });
   }
 });
-$("tabGraph").onclick = () => { const first = tab !== "graph"; setTab("graph"); if (first) fit(); }; $("tabCode").onclick = () => setTab("code");
+const toGraph = () => { const first = tab !== "graph"; setTab("graph"); if (first) fit(); };
+$("tabGraph").onclick = toGraph; $("tabCode").onclick = $("asCode").onclick = () => setTab("code");
 async function zip(name) { try { const Z = await lib("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", "JSZip"), z = new Z(); everyFile().filter(f => f.n.code).forEach(f => z.file(f.path, f.n.code)); z.file("OUTLINE.md", outline()); await file(name + ".zip", await z.generateAsync({ type: "uint8array" }), "application/zip"); } catch { toast("The zip couldn't be made. Try again when you're online."); } }
 
 /* ---------- top bar ---------- */
@@ -540,7 +622,7 @@ $("pname").onchange = () => change(() => { doc.name = clip($("pname").value, 80)
 $("pname").onkeydown = ev => { if (ev.key === "Enter") ev.target.blur(); };
 $("crumbs").onclick = ev => { const b = ev.target.closest("[data-go]"); if (b) go(b.dataset.go || null); };
 $("rail").onclick = ev => { const b = ev.target.closest("[data-l]"); if (!b) return; const l = +b.dataset.l; layer === l || l === 1 ? go(null) : go(null, l); };
-$("plain").onclick = () => { tech = false; render(); }; $("tech").onclick = () => { tech = true; render(); };
+$("plain").onclick = () => { tech = false; toGraph(); }; $("tech").onclick = () => { tech = true; toGraph(); };
 $("up").onclick = () => go(layer ? null : doc.nodes[at]?.parent);
 $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo);
 $("fit").onclick = fit; $("tidy").onclick = () => { change(() => layer ? new Set(shown().map(n => n.parent)).forEach(p => arrange(p, true)) : arrange(at, true)); fit(); };
@@ -602,7 +684,7 @@ function recents(all = Store.all()) {
   $("recentList").innerHTML = l.map(d => `<div class="rec"><button data-r="${esc(d.id)}">${esc(d.name)}<i>${Object.keys(d.nodes).length} parts, ${esc(new Date(d.updated).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</i></button><button data-del="${esc(d.id)}" class="ico" aria-label="Delete ${esc(d.name)}"><svg><use href="#i-x"/></svg></button></div>`).join("");
 }
 function open(d) {
-  doc = d; at = null; layer = 0; sel = selEdge = null; cams = {}; undo = []; redo = []; queue = []; openFiles = []; cur = null; shut = new Set(); busy = null; running = false; glow = new Set();
+  doc = d; at = null; layer = 0; sel = selEdge = null; cams = {}; undo = []; redo = []; queue = []; openFiles = []; cur = null; shut = new Set(); spot = null; lastPlace = ""; tap = null; clearTimeout(waiting); waiting = 0; busy = null; running = false; glow = new Set();
   try { sessionStorage.setItem("abstractcore-open", d.id); } catch { /* reopens at the start screen instead */ }
   $("start").hidden = true; $("work").hidden = false; $("work").classList.add("chat"); $("chatBtn").setAttribute("aria-pressed", true); setTab("graph"); render(); talkLog(); fit();
 }
@@ -623,11 +705,14 @@ $("projFile").onchange = async ev => {
 /* never trust a file: rebuild it field by field */
 function load(j) {
   if (!j || typeof j.nodes !== "object" || !j.nodes) throw 0; const d = build(null), ids = new Set(Object.keys(j.nodes).filter(k => /^[\w-]{1,40}$/.test(k))), str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
-  d.name = str(j.name, 80) || "Untitled"; if (j.credit) d.credit = str(j.credit, 200); d.layers = (Array.isArray(j.layers) ? j.layers : []).map(x => str(x, 40)).filter(Boolean).slice(0, 10);
+  d.name = str(j.name, 80) || "Untitled"; if (j.credit) d.credit = str(j.credit, 200);
+  const files = EXAMPLES.find(x => x.id === j.source)?.files, real = p => files && typeof p === "string" && Object.hasOwn(files, p);
+  if (files) { d.source = j.source; if (j.edits && typeof j.edits === "object") d.edits = Object.fromEntries(Object.entries(j.edits).filter(([p, v]) => real(p) && typeof v === "string").map(([p, v]) => [p, v.slice(0, 200000)])); } d.layers = (Array.isArray(j.layers) ? j.layers : []).map(x => str(x, 40)).filter(Boolean).slice(0, 10);
   d.time.moments = (j.time?.moments || []).map(m => ({ id: str(m.id, 40), name: str(m.name, 40) })).filter(m => m.id && m.name).slice(0, 24); d.time.on = !!j.time?.on;
   ids.forEach(id => { const n = j.nodes[id], o = d.nodes[id] = { id, parent: ids.has(n.parent) && n.parent !== id ? n.parent : null, title: str(n.title, 80) || "Untitled", tech: str(n.tech, 80), note: str(n.note || n.description, 600), kind: ["part", "note", "outside"].includes(n.kind) ? n.kind : n.kind === "external" ? "outside" : "part", by: n.by === "agent" || n.author === "ai" ? "agent" : "you" };
     if (Number.isFinite(n.x) && Number.isFinite(n.y)) { o.x = n.x; o.y = n.y; } const c = typeof n.code === "object" && n.code ? n.code.source : n.code; if (c) { o.code = str(c, 20000); o.lang = str(n.lang || n.code.lang, 20); }
-    if (n.gap?.question) o.gap = { question: str(n.gap.question, 240), options: (Array.isArray(n.gap.options) ? n.gap.options : []).map(x => str(x, 80)).filter(Boolean) }; if (n.from) o.from = str(n.from, 40); if (n.until) o.until = str(n.until, 40); if (n.done) o.done = true; if (base(n.file)) o.file = base(n.file);
+    if (n.gap?.question) o.gap = { question: str(n.gap.question, 240), options: (Array.isArray(n.gap.options) ? n.gap.options : []).map(x => str(x, 80)).filter(Boolean) }; if (n.from) o.from = str(n.from, 40); if (n.until) o.until = str(n.until, 40); if (Array.isArray(n.src) && real(n.src[0]) && Array.isArray(n.src[1])) { const rs = n.src[1].filter(x => Array.isArray(x) && x.length === 2 && x.every(Number.isInteger)); if (rs.length) o.src = [n.src[0], rs]; }
+    if (n.done) o.done = true; if (base(n.file)) o.file = base(n.file);
     if (n.states && typeof n.states === "object") o.states = Object.fromEntries(Object.entries(n.states).map(([k, v]) => [str(k, 40), str(v, 240)])); });
   ids.forEach(id => { const seen = new Set([id]); for (let n = d.nodes[id]; n.parent; n = d.nodes[n.parent]) { if (seen.has(n.parent)) { d.nodes[id].parent = null; break; } seen.add(n.parent); } });
   d.edges = (Array.isArray(j.edges) ? j.edges : []).filter(e => e && ids.has(e.from) && ids.has(e.to) && e.from !== e.to).map(e => ({ id: uid("e"), from: e.from, to: e.to, label: str(e.label, 60), line: ["solid", "thin", "broken", "glow"].includes(e.line) ? e.line : "solid", by: e.by === "agent" ? "agent" : "you" }));

@@ -8,12 +8,13 @@ def src(name, *ranges):
     for a, b in ranges:
         L = F[name][a-1:b]; pad = min(len(l) - len(l.lstrip()) for l in L if l.strip()); out.append("\n".join(l[pad:] for l in L))
     where = ", ".join(f"{a}-{b}" if a != b else str(a) for a, b in ranges)
+    src.last = [name, [list(r) for r in ranges]]
     return f"# {name}, line{'s' if len(ranges) > 1 or ranges[0][0] != ranges[0][1] else ''} {where}\n" + "\n\n# ...\n\n".join(out)
 M, T, S, D = "model.py", "train.py", "sample.py", "data/shakespeare_char/prepare.py"
 N, E = {}, []
 def n(id, parent, col, row, title, tech, note, code=None, kind="part", by="agent", states=None):
     N[id] = dict(id=id, parent=parent, title=title, tech=tech, note=note, kind=kind, by=by, x=col*370, y=round(row*215))
-    if code: N[id].update(code=code, lang="python")
+    if code: N[id].update(code=code, lang="python", src=src.last)
     if states: N[id]["states"] = dict(zip(("new", "training", "writing"), states))
 def e(a, b, label="", line="solid"): E.append({"from": a, "to": b, "label": label, "line": line, "by": "agent"})
 
@@ -107,11 +108,16 @@ ids = set(N); assert all(x["from"] in ids and x["to"] in ids for x in E)
 for x in N.values(): assert x["parent"] is None or x["parent"] in ids; assert len(x["note"]) < 200 and len(x["title"]) < 40, x["id"]
 for x in N.values():
     if x["by"] == "agent": x["done"] = True
-doc = dict(id="nanogpt", credit="Code by Andrej Karpathy, MIT licence", name="nanoGPT, taken apart", layers=["The whole thing", "Inside each part", "Steps", "Finer steps"], nodes=N, edges=E,
+doc = dict(id="nanogpt", source="nanogpt", credit="Code by Andrej Karpathy, MIT licence", name="nanoGPT, taken apart", layers=["The whole thing", "Inside each part", "Steps", "Finer steps"], nodes=N, edges=E,
   time=dict(on=True, at=0, moments=[dict(id="new", name="Brand new"), dict(id="training", name="Training"), dict(id="writing", name="Writing")]))
 card = dict(title="nanoGPT", about="A real AI model that writes text, from the big picture down to its code.", credit="Code by Andrej Karpathy, MIT licence.")
-hello = "This is nanoGPT, a small open-source model that works like GPT-2. I read its code and laid it out for you. The code on the smallest parts is copied from the project itself.\n\nTry this path:\n1. Double-click “The model”\n2. Go into “Twelve blocks in a row”\n3. Go into “Look back at earlier tokens”\n4. Double-click “Hide the future” to land on the real code\n\nThen slide the timeline at the bottom to see how the model changes from new, to training, to writing. You can ask me about any part."
+hello = "This is nanoGPT, a small open-source model that works like GPT-2. I read its code and laid it out for you. The code on the smallest parts is copied from the project itself.\n\nTry this path:\n1. Double-click “The model”\n2. Go into “Twelve blocks in a row”\n3. Go into “Look back at earlier tokens”\n4. Double-click “Hide the future” to land on the real code\n\nPress Code at the top right from anywhere to see the project’s own files, opened at the part you were looking at. Images and notebooks are left out.\n\nThen slide the timeline at the bottom to see how the model changes from new, to training, to writing. You can ask me about any part."
+files = {}
+for base, dirs, names in os.walk(SRC):
+    dirs[:] = [d for d in dirs if d not in (".git", "assets")]
+    for f in names:
+        if not f.endswith((".ipynb", ".png", ".jpg")): files[os.path.relpath(os.path.join(base, f), SRC).replace(os.sep, "/")] = open(os.path.join(base, f), encoding="utf-8").read()
 lic = open(os.path.join(SRC, "LICENSE")).read().strip()
-js = "/* Built by scripts/build_nanogpt_example.py from https://github.com/karpathy/nanoGPT at commit 3adf61e. Don't edit by hand.\nThe code excerpts are used under this licence:\n\n" + lic + "\n*/\n\"use strict\";\nconst EXAMPLES = [" + json.dumps(dict(id="nanogpt", card=card, hello=hello, doc=doc), ensure_ascii=False, indent=1).replace("</", "<\\/") + "];\n"
+js = "/* Built by scripts/build_nanogpt_example.py from https://github.com/karpathy/nanoGPT at commit 3adf61e. Don't edit by hand.\nThe code excerpts are used under this licence:\n\n" + lic + "\n*/\n\"use strict\";\nconst EXAMPLES = [" + json.dumps(dict(id="nanogpt", card=card, hello=hello, main="model.py", doc=doc, files=dict(sorted(files.items()))), ensure_ascii=False, indent=1).replace("</", "<\\/") + "];\n"
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "example-nanogpt.js"), "w", encoding="utf-8").write(js)
 print(len(N), "parts", len(E), "links", sum(1 for x in N.values() if x.get("code")), "with code", len(js))

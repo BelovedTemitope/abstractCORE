@@ -54,7 +54,7 @@
     <div class="r2">
       <button id="up">↑ Up</button><nav id="crumbs" aria-label="Where you are"></nav>
       <button id="gapsBtn" hidden></button>
-      <div class="seg words" role="group" aria-label="Wording"><button id="plain" aria-pressed="true">Plain</button><button id="tech" aria-pressed="false">Technical</button></div>
+      <div class="seg words" role="group" aria-label="How to read it"><button id="plain" aria-pressed="true">Plain</button><button id="tech" aria-pressed="false">Technical</button><button id="asCode" aria-pressed="false">Code</button></div>
     </div>
   </header>
   <div id="stage">
@@ -68,9 +68,9 @@
     <aside id="inspect" hidden aria-label="Selected part"></aside>
     <div id="time" hidden></div>
     <section id="ide" hidden aria-label="Code">
-      <div id="side"><input id="find" type="search" placeholder="Find in project" aria-label="Find in project"><div id="tree"></div></div>
+      <div id="side"><input id="find" type="search" placeholder="Find in project" aria-label="Find in project"><div id="tree"></div><div id="symbols" hidden></div></div>
       <div id="edit"><div id="files" role="tablist" aria-label="Open files"></div><div id="where"></div>
-        <div id="pad" hidden><pre id="nums" aria-hidden="true"></pre><div id="inkwell"><pre id="ink" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Code"></textarea></div></div>
+        <div id="pad" hidden><pre id="nums" aria-hidden="true"></pre><div id="inkwell"><div id="band" aria-hidden="true"></div><pre id="ink" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Code"></textarea></div></div>
         <div id="nofile"></div><div id="status"></div></div>
     </section>
     <aside id="agent" aria-label="Agent">
