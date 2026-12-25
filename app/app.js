@@ -284,13 +284,16 @@ canvas.addEventListener("wheel", ev => {
   zoom(Math.exp(-Math.max(-120, Math.min(120, ev.deltaY)) * (ev.ctrlKey ? .01 : .0018)), ev.clientX, ev.clientY);
 }, { passive: false });
 canvas.addEventListener("pointerdown", ev => {
-  if (ev.target.closest(".in") || ev.button === 2) return;
+  const mid = ev.button === 1; if (ev.button === 2 || (!mid && ev.target.closest(".in"))) return;
   closePop(); pts.set(ev.pointerId, ev); canvas.setPointerCapture(ev.pointerId);
   if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); drag = null; return; }
+  /* the middle button always moves the canvas, whatever is under the cursor */
+  if (mid) { drag = { mid, x: ev.clientX, y: ev.clientY, moved: false, cx: cam.x, cy: cam.y }; return; }
   const n = ev.target.closest(".node"), hit = ev.target.closest(".hit"), s = ev.target.closest(".sock");
   drag = { x: ev.clientX, y: ev.clientY, moved: false, id: n?.dataset.id, edge: hit?.dataset.e, sock: s && (s.classList.contains("r") ? "r" : "l"), cx: cam.x, cy: cam.y };
   if (n && !s) { const m = doc.nodes[n.dataset.id]; drag.nx = m.x; drag.ny = m.y; drag.el = n; drag.before = JSON.stringify(doc); }
 });
+canvas.addEventListener("mousedown", ev => { if (ev.button === 1) ev.preventDefault(); });   /* no browser autoscroll */
 canvas.addEventListener("pointermove", ev => {
   if (!pts.has(ev.pointerId)) return; pts.set(ev.pointerId, ev);
   if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) zoom(d / pinch, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch = d; return; }
@@ -302,7 +305,7 @@ canvas.addEventListener("pointermove", ev => {
 /* the details panel must not sit on top of the node it describes */
 function uncover(el) { if (!el || canvas.clientWidth < 620) return; const r = el.getBoundingClientRect(), edge = canvas.getBoundingClientRect().right - 340; if (r.right > edge) { cam.x -= r.right - edge; place(); } }
 function up(ev) {
-  pts.delete(ev.pointerId); canvas.classList.remove("pan"); pinch = 0; const d = drag; drag = null; if (!d) return;
+  pts.delete(ev.pointerId); canvas.classList.remove("pan"); pinch = 0; const d = drag; drag = null; if (!d || d.mid) return;
   if (ev.type === "pointercancel") return render();
   if (d.sock && d.moved) {
     const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.(".node")?.dataset.id, link = id => d.sock === "r" ? [d.id, id] : [id, d.id];
