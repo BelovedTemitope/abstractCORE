@@ -28,7 +28,7 @@ button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8
 /* Start */
 #start{height:100%;overflow:auto;padding:0 0 48px}
 #start header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border-bottom:1px solid var(--line);padding:10px clamp(16px,3vw,32px)}
-#start h1,.grid,#recents{max-width:1240px;margin-inline:auto;width:calc(100% - clamp(32px,6vw,64px))}
+#start h1,.grid,#recents,#examples{max-width:1240px;margin-inline:auto;width:calc(100% - clamp(32px,6vw,64px))}
 .right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 h1{font-size:clamp(28px,3.4vw,40px);line-height:1.15;font-weight:700;letter-spacing:-.02em;margin-block:clamp(24px,5vh,48px) 20px;text-wrap:balance}
 h2{font-size:18px;font-weight:700;margin:32px 0 10px}
@@ -43,6 +43,7 @@ h2{font-size:18px;font-weight:700;margin:32px 0 10px}
 .blank i,.tpl i{display:block;color:var(--ink-2);font-size:14px;line-height:1.4;margin-top:2px}
 .tpls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .tpl svg{width:100%;height:auto;aspect-ratio:16/9;stroke-width:initial;stroke:none;display:block}
+.ex{flex-direction:row;align-items:center;width:100%}.ex svg{width:min(330px,38%)}.ex>span{border-top:0;border-left:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:16px 20px}.ex b{font-size:20px}
 #recentList{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .rec{display:flex;align-items:center;background:var(--surface);border:1.5px solid var(--line);border-radius:12px}.rec:hover{border-color:var(--ink-2)}.rec button{background:none;border-color:transparent}.rec button:first-child{flex:1;text-align:left;padding:9px 13px;font-size:15px}.rec i{display:block;color:var(--ink-2);font-weight:400;font-size:13px}
 @media(max-width:1080px){.grid{grid-template-columns:minmax(0,1fr)}.tpls{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}}
@@ -69,7 +70,7 @@ h2{font-size:18px;font-weight:700;margin:32px 0 10px}
 #work.chat #canvas{right:380px}
 #world{position:absolute;left:0;top:0;transform-origin:0 0}
 #wires{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible}
-#wires path{fill:none}.w{stroke:var(--edge);stroke-width:2}.w.thin{stroke-width:1.1}.w.broken{stroke-dasharray:6 6}.w.agent{stroke:color-mix(in srgb,var(--ai) 55%,var(--edge))}.w.hot{stroke:var(--ink);stroke-width:2.6}.w.glow{stroke:var(--ai);stroke-width:3.4;filter:drop-shadow(0 0 5px var(--ai))}.w.off{opacity:.2}
+#wires path{fill:none}.tip{stroke:var(--ink-2);stroke-width:1.6}.w{stroke:var(--edge);stroke-width:2}.w.thin{stroke-width:1.1}.w.broken{stroke-dasharray:6 6}.w.agent{stroke:color-mix(in srgb,var(--ai) 55%,var(--edge))}.w.hot{stroke:var(--ink);stroke-width:2.6}.w.glow{stroke:var(--ai);stroke-width:3.4;filter:drop-shadow(0 0 5px var(--ai))}.w.off{opacity:.2}
 #wires .hit{stroke:transparent;stroke-width:16;cursor:pointer;pointer-events:stroke}
 #wires text{fill:var(--ink-2);font:12.5px var(--ui);text-anchor:middle;paint-order:stroke;stroke:var(--canvas);stroke-width:5px;stroke-linejoin:round;pointer-events:none}
 .frame{position:absolute;border-radius:16px;border:1.5px solid var(--line);background:color-mix(in srgb,var(--surface) 45%,transparent)}.frame b{position:absolute;left:14px;top:9px;color:var(--ink-2);font-size:14px}

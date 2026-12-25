@@ -74,14 +74,14 @@ function arrange(parent, all) {
     ns.forEach(n => walk(n.id, new Set()));
     const cols = []; ns.forEach(n => (cols[Math.min(col[n.id], 5)] ||= []).push(n));
     const rows = []; cols.filter(Boolean).forEach(c => { for (let i = 0; i < c.length; i += 5) rows.push(c.slice(i, i + 5)); });
-    rows.forEach((c, i) => { const H = c.reduce((s, n) => s + high(n) + 44, -44); let y = -H / 2 + (i % 2) * 26; c.forEach(n => { n.x = i * 350; n.y = Math.round(y); y += high(n) + 44; }); });
+    rows.forEach((c, i) => { const H = c.reduce((s, n) => s + high(n) + 44, -44); let y = -H / 2 + (i % 2) * 26; c.forEach(n => { n.x = i * 370; n.y = Math.round(y); y += high(n) + 44; }); });
     return;
   }
   const placed = ns.filter(n => n.x != null), hit = (x, y, h) => placed.some(p => Math.abs(p.x - x) < W + 40 && y < p.y + high(p) + 30 && p.y < y + h + 30);
   ns.filter(n => n.x == null).forEach(n => {
     const e = es.find(e => (e.to === n.id && doc.nodes[e.from].x != null) || (e.from === n.id && doc.nodes[e.to].x != null));
     let x, y;
-    if (e) { const into = e.to === n.id, o = doc.nodes[into ? e.from : e.to]; x = o.x + (into ? 350 : -350); y = o.y; }
+    if (e) { const into = e.to === n.id, o = doc.nodes[into ? e.from : e.to]; x = o.x + (into ? 370 : -370); y = o.y; }
     else { x = Math.min(...placed.map(p => p.x)); y = Math.max(...placed.map(p => p.y + high(p))) + 44; }
     for (let i = 0; hit(x, y, high(n)) && i < 60; i++) y += 40;
     n.x = x; n.y = y; placed.push(n);
@@ -161,16 +161,24 @@ function render() {
 }
 function visible() { const v = new Set(shown().map(n => n.id)); return id => { for (let n = doc.nodes[id], i = 0; n && i < 40; n = doc.nodes[n.parent], i++) if (v.has(n.id)) return n.id; return null; }; }
 function path(a, b) { const k = Math.max(50, Math.abs(b.x - a.x) * .45); return `M${a.x} ${a.y}C${a.x + k} ${a.y} ${b.x - k} ${b.y} ${b.x} ${b.y}`; }
+/* side to side when the target is to the right; top to bottom when it sits above or below; under the row when it goes back */
+function route(a, b) {
+  const A = pos(a), B = pos(b), high = n => $("nodes").querySelector(`[data-id="${CSS.escape(n.id)}"]`)?.offsetHeight || 130, ha = high(a), hb = high(b);
+  if (B.x >= A.x + W + 10) { const p = { x: A.x + W, y: A.y + SY }, q = { x: B.x, y: B.y + SY }; return { d: path(p, q), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 + 4 }; }
+  const down = B.y > A.y + ha + 8, up = A.y > B.y + hb + 8, x1 = A.x + W * .5, x2 = B.x + W * .5;
+  if (down || up) { const s = down ? 1 : -1, y1 = down ? A.y + ha : A.y, y2 = down ? B.y : B.y + hb, k = Math.max(26, Math.abs(y2 - y1) * .5) * s; return { d: `M${x1} ${y1}C${x1} ${y1 + k} ${x2} ${y2 - k} ${x2} ${y2}`, x: (x1 + x2) / 2, y: (y1 + y2) / 2 + 4 }; }
+  const y1 = A.y + ha, y2 = B.y + hb, dip = Math.max(y1, y2) + 58; return { d: `M${x1} ${y1}C${x1} ${dip} ${x2} ${dip} ${x2} ${y2}`, x: (x1 + x2) / 2, y: (y1 + y2) / 8 + dip * .75 + 4 };
+}
 function wires(ghost) {
-  const lift = visible(), seen = {}, out = [];
+  const lift = visible(), seen = {}, out = [], direct = new Set(doc.edges.map(e => e.from + ">" + e.to));
   doc.edges.forEach(e => {
     const a = lift(e.from), b = lift(e.to); if (!a || !b || a === b) return;
-    const k = a + ">" + b, own = a === e.from && b === e.to; if (seen[k] && !own) return; if (seen[k]) out.splice(out.indexOf(seen[k]), 1); out.push(seen[k] = { e, a, b, own });
+    const k = a + ">" + b, own = a === e.from && b === e.to; if (!own && (seen[k] || direct.has(k) || direct.has(b + ">" + a))) return; if (seen[k]) out.splice(out.indexOf(seen[k]), 1); out.push(seen[k] = { e, a, b, own });
   });
-  $("wires").innerHTML = out.map(({ e, a, b, own }) => {
-    const A = pos(doc.nodes[a]), B = pos(doc.nodes[b]), p = { x: A.x + W, y: A.y + SY }, q = { x: B.x, y: B.y + SY }, d = path(p, q);
+  $("wires").innerHTML = `<defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 7 4 1 7" class="tip"/></marker></defs>` + out.map(({ e, a, b, own }) => {
+    const { d, x, y } = route(doc.nodes[a], doc.nodes[b]);
     const on = alive(e) && alive(doc.nodes[a]) && alive(doc.nodes[b]), hot = sel === a || sel === b || selEdge === e.id, g = e.line === "glow" || glow.has(a) || glow.has(b);
-    return `<path class="w ${esc(e.line)} ${g ? "glow" : ""} ${hot ? "hot" : ""} ${on ? "" : "off"} ${e.by === "agent" ? "agent" : ""}" d="${d}"/>${own ? `<path class="hit" data-e="${esc(e.id)}" d="${d}"/>` : ""}${e.label && on ? `<text x="${(p.x + q.x) / 2}" y="${(p.y + q.y) / 2 + 4}">${esc(e.label)}</text>` : ""}`;
+    return `<path class="w ${esc(e.line)} ${g ? "glow" : ""} ${hot ? "hot" : ""} ${on ? "" : "off"} ${e.by === "agent" ? "agent" : ""}" d="${d}" marker-end="url(#tip)"/>${own ? `<path class="hit" data-e="${esc(e.id)}" d="${d}"/>` : ""}${e.label && on ? `<text x="${x}" y="${y}">${esc(e.label)}</text>` : ""}`;
   }).join("") + (ghost ? `<path class="w glow" d="${ghost}"/>` : "");
 }
 function chrome() {
@@ -502,7 +510,7 @@ function ide() {
   $("where").hidden = !f; if (f) $("where").innerHTML = `<div><b>${esc(n.title)}</b><p>${esc(n.note)}</p></div><button data-show="${esc(n.id)}">Show in graph</button>`;
   if (has && ($("src").dataset.id !== cur || $("src").value !== n.code)) { $("src").dataset.id = cur; $("src").value = n.code; repaint(n); $("src").scrollTop = $("src").scrollLeft = 0; } if (!has) $("src").dataset.id = "";
   if (!has) $("nofile").innerHTML = !f ? `<b>${every.length ? "Pick a file on the left" : "Nothing to show yet"}</b><p>Every part of your graph has a place here: parts that hold others are folders, and the smallest parts are files.</p>` : n.kind === "outside" ? `<b>This belongs to someone else</b><p>It's a service or library your project uses, so its code isn't kept here.</p>` : n.gap ? `<b>${esc(n.gap.question)}</b><p>This is waiting for your answer before any code is written.</p><button data-show="${esc(n.id)}">Answer it</button>` : `<b>No code yet</b><p>The part exists in your graph, but nothing has been written for it.</p><button class="go" data-write="${esc(n.id)}">Have the agent write it</button> <button data-own="${esc(n.id)}">Write it myself</button>`;
-  const w = every.filter(f => f.n.code).length; $("status").textContent = `${w} of ${every.length} files written` + (has ? `, this one ${n.by === "agent" ? "by the agent" : "yours"}${n.lang ? ", " + n.lang : ""}` : "");
+  const w = every.filter(f => f.n.code).length; $("status").textContent = `${w} of ${every.length} files written` + (has ? (doc.credit && n.by === "agent" ? `. ${doc.credit}` : `, this one ${n.by === "agent" ? "by the agent" : "yours"}`) + (n.lang ? ", " + n.lang : "") : "");
 }
 function repaint(n) { $("ink").innerHTML = paint($("src").value, n.lang); $("nums").textContent = $("src").value.split("\n").map((_, i) => i + 1).join("\n") + "\n"; roll(); }
 function roll() { $("ink").style.transform = `translate(${-$("src").scrollLeft}px,${-$("src").scrollTop}px)`; $("nums").style.transform = `translateY(${-$("src").scrollTop}px)`; }
@@ -557,7 +565,7 @@ $("out").onclick = () => {
 function outline() {
   const by = { you: "", template: "", agent: " *(filled in by the agent)*" };
   const walk = (p, d) => kids(p).map(n => `${"  ".repeat(d)}- **${n.title}**${n.tech ? ` (${n.tech})` : ""}${by[n.by]}${n.note ? ": " + n.note : ""}\n${n.gap ? `${"  ".repeat(d + 1)}- Open gap: ${n.gap.question}\n` : ""}${doc.time.moments.filter(m => n.states?.[m.id]).map(m => `${"  ".repeat(d + 1)}- ${m.name}: ${n.states[m.id]}\n`).join("")}${n.code ? "\n" + ("```" + (n.lang || "") + "\n" + n.code + "\n```").split("\n").map(l => "  ".repeat(d + 1) + l).join("\n") + "\n\n" : ""}${walk(n.id, d + 1)}`).join("");
-  return `# ${doc.name}\n\n${doc.layers.length ? "Layers: " + doc.layers.join(", ") + "\n\n" : ""}## Parts\n\n${walk(null, 0)}\n## Connections\n\n${doc.edges.map(e => `- ${doc.nodes[e.from].title} → ${doc.nodes[e.to].title}${e.label ? ": " + e.label : ""}${e.line === "broken" ? " (unsettled or outside)" : ""}`).join("\n")}\n`;
+  return `# ${doc.name}\n\n${doc.credit ? doc.credit + "\n\n" : ""}${doc.layers.length ? "Layers: " + doc.layers.join(", ") + "\n\n" : ""}## Parts\n\n${walk(null, 0)}\n## Connections\n\n${doc.edges.map(e => `- ${doc.nodes[e.from].title} → ${doc.nodes[e.to].title}${e.label ? ": " + e.label : ""}${e.line === "broken" ? " (unsettled or outside)" : ""}`).join("\n")}\n`;
 }
 /* the graph as shared ground: who decided what, and where the next agent has to ask */
 function brief() {
@@ -580,12 +588,12 @@ function setLook(l) { document.documentElement.dataset.look = l; $("look1").text
 let tt; function toast(t) { $("toast").textContent = t; $("toast").classList.add("on"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("on"), 3600); }
 
 /* ---------- start screen ---------- */
-function thumb(t) {
-  const d = build(t), ns = Object.values(d.nodes).filter(n => !n.parent), x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), w = Math.max(...ns.map(n => n.x)) - x0 + W, h = Math.max(...ns.map(n => n.y)) - y0 + 130, vw = Math.max(w + 160, (h + 160) * 16 / 9), vh = vw * 9 / 16;
-  const at = n => `var(--${{ lib: "lib", doc: "doc" }[type(n)] || "sys"})`;
+function thumb(d) {
+  const ns = Object.values(d.nodes).filter(n => !n.parent), x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), w = Math.max(...ns.map(n => n.x)) - x0 + W, h = Math.max(...ns.map(n => n.y)) - y0 + 130, vw = Math.max(w + 160, (h + 160) * 16 / 9), vh = vw * 9 / 16;
+  const at = n => `var(--${type(n)})`;
   return `<svg class="dots" viewBox="${x0 - (vw - w) / 2} ${y0 - (vh - h) / 2} ${vw} ${vh}" aria-hidden="true">${d.edges.filter(e => !d.nodes[e.from].parent && !d.nodes[e.to].parent).map(e => { const a = d.nodes[e.from], b = d.nodes[e.to]; return `<path d="${path({ x: a.x + W, y: a.y + 30 }, { x: b.x, y: b.y + 30 })}" fill="none" stroke="var(--edge)" stroke-width="${e.line === "thin" ? 4 : 7}" ${e.line === "broken" ? 'stroke-dasharray="20 18"' : ""}/>`; }).join("")}${ns.map(n => { const c = at(n), more = Object.values(d.nodes).some(k => k.parent === n.id), box = (o, f, extra = "") => `<rect x="${n.x + o}" y="${n.y + o}" width="${W}" height="126" rx="20" fill="${f}" stroke="${c}" stroke-width="7" ${extra}/>`; return `${more ? box(16, "var(--surface-2)", 'stroke-opacity=".5"') : ""}${box(0, "var(--surface)", type(n) === "doc" ? 'stroke-dasharray="20 14"' : "")}<path d="M${n.x + 4} ${n.y + 38}V${n.y + 20}q0-16 16-16H${n.x + W - 20}q16 0 16 16v18z" fill="${c}" fill-opacity=".3"/><rect x="${n.x + 24}" y="${n.y + 60}" width="${100 + n.title.length * 3}" height="14" rx="7" fill="var(--ink)" fill-opacity=".85"/><rect x="${n.x + 24}" y="${n.y + 88}" width="${90 + (n.note.length % 60)}" height="10" rx="5" fill="var(--ink-2)" fill-opacity=".6"/>`; }).join("")}</svg>`;
 }
-$("tpls").innerHTML = TEMPLATES.map(t => `<button class="tpl" data-t="${t.id}" id="t-${t.id}">${thumb(t)}<span><b>${esc(t.name)}</b><i>${esc(t.for)}</i></span></button>`).join("");
+$("tpls").innerHTML = TEMPLATES.map(t => `<button class="tpl" data-t="${t.id}" id="t-${t.id}">${thumb(build(t))}<span><b>${esc(t.name)}</b><i>${esc(t.for)}</i></span></button>`).join("");
 function recents(all = Store.all()) {
   const l = Object.values(all).filter(d => d && d.id && d.nodes).sort((a, b) => b.updated - a.updated).slice(0, 12); $("recents").hidden = !l.length;
   $("recentList").innerHTML = l.map(d => `<div class="rec"><button data-r="${esc(d.id)}">${esc(d.name)}<i>${Object.keys(d.nodes).length} parts, ${esc(new Date(d.updated).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</i></button><button data-del="${esc(d.id)}" class="ico" aria-label="Delete ${esc(d.name)}"><svg><use href="#i-x"/></svg></button></div>`).join("");
@@ -612,7 +620,7 @@ $("projFile").onchange = async ev => {
 /* never trust a file: rebuild it field by field */
 function load(j) {
   if (!j || typeof j.nodes !== "object" || !j.nodes) throw 0; const d = build(null), ids = new Set(Object.keys(j.nodes).filter(k => /^[\w-]{1,40}$/.test(k))), str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
-  d.name = str(j.name, 80) || "Untitled"; d.layers = (Array.isArray(j.layers) ? j.layers : []).map(x => str(x, 40)).filter(Boolean).slice(0, 10);
+  d.name = str(j.name, 80) || "Untitled"; if (j.credit) d.credit = str(j.credit, 200); d.layers = (Array.isArray(j.layers) ? j.layers : []).map(x => str(x, 40)).filter(Boolean).slice(0, 10);
   d.time.moments = (j.time?.moments || []).map(m => ({ id: str(m.id, 40), name: str(m.name, 40) })).filter(m => m.id && m.name).slice(0, 24); d.time.on = !!j.time?.on;
   ids.forEach(id => { const n = j.nodes[id], o = d.nodes[id] = { id, parent: ids.has(n.parent) && n.parent !== id ? n.parent : null, title: str(n.title, 80) || "Untitled", tech: str(n.tech, 80), note: str(n.note || n.description, 600), kind: ["part", "note", "outside"].includes(n.kind) ? n.kind : n.kind === "external" ? "outside" : "part", by: n.by === "agent" || n.author === "ai" ? "agent" : "you" };
     if (Number.isFinite(n.x) && Number.isFinite(n.y)) { o.x = n.x; o.y = n.y; } const c = typeof n.code === "object" && n.code ? n.code.source : n.code; if (c) { o.code = str(c, 20000); o.lang = str(n.lang || n.code.lang, 20); }
@@ -623,10 +631,17 @@ function load(j) {
   const keep = doc; doc = d; [null, ...ids].forEach(p => arrange(p)); doc = keep; return d;
 }
 
+/* ---------- worked examples ---------- */
+const example = x => { const d = load(x.doc); d.chat = [{ id: uid("c"), who: "agent", text: x.hello }]; return d; };
+const openExample = id => { const x = EXAMPLES.find(x => x.id === id); if (x) open(example(x)); return !!x; };
+$("exampleList").innerHTML = EXAMPLES.map(x => `<button class="tpl ex" data-x="${x.id}" id="x-${x.id}">${thumb(load(x.doc))}<span><b>${esc(x.card.title)}</b><i>${esc(x.card.about)}</i><i>${esc(x.card.credit)}</i></span></button>`).join("");
+$("exampleList").onclick = ev => { const b = ev.target.closest("[data-x]"); if (b) openExample(b.dataset.x); };
+addEventListener("hashchange", () => openExample(location.hash.slice(1)));
+
 /* ---------- begin ---------- */
 try { if (localStorage.getItem("abstractcore-look") === "light") setLook("light"); } catch { /* dark */ }
 recents();
-try { const id = sessionStorage.getItem("abstractcore-open"), d = id && Store.all()[id]; if (d) open(d); } catch { /* start screen */ }
+if (!openExample(location.hash.slice(1))) try { const id = sessionStorage.getItem("abstractcore-open"), d = id && Store.all()[id]; if (d) open(d); } catch { /* start screen */ }
 addEventListener("resize", () => doc && place());
 if (window.claude?.use) {
   const use = n => claude.use(n).catch(() => null);
