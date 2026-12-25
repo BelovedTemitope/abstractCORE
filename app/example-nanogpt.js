@@ -31,7 +31,7 @@ const EXAMPLES = [{
   "about": "A real AI model that writes text, from the big picture down to its code.",
   "credit": "Code by Andrej Karpathy, MIT licence."
  },
- "hello": "This is nanoGPT, a small open-source model that works like GPT-2. I read its code and laid it out for you. The code on the smallest parts is copied from the project itself.\n\nTry this path:\n1. Double-click “The model”\n2. Go into “Twelve blocks in a row”\n3. Go into “Look back at earlier tokens”\n4. Double-click “Hide the future” to land on the real code\n\nPress Code at the top right from anywhere to see the project’s own files, opened at the part you were looking at. Images and notebooks are left out.\n\nThen slide the timeline at the bottom to see how the model changes from new, to training, to writing. You can ask me about any part.",
+ "hello": "This is nanoGPT, a small open-source model that works like GPT-2. I read its code and laid it out for you. The code on the smallest parts is copied from the project itself.\n\nTry this path:\n1. Double-click “The model”\n2. Go into “Twelve blocks in a row”\n3. Go into “Look back at earlier tokens”\n4. Double-click “Hide the future” to land on the real code\n\nPress Code at the top from anywhere to see the project’s own files, opened at the part you were looking at. Images and notebooks are left out.\n\nThen slide the timeline at the bottom to see how the model changes from new, to training, to writing. You can ask me about any part.",
  "main": "model.py",
  "doc": {
   "id": "nanogpt",

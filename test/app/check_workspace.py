@@ -53,14 +53,14 @@ with sync_playwright() as pw:
     for name in ('The model','Twelve blocks in a row','Look back at earlier tokens'): pg.locator('.node',has=pg.get_by_text(name,exact=True)).locator('.in').click(); pg.wait_for_timeout(250)
     ok('example goes 4 deep',pg.locator('#crumbs button').count()==4); pg.locator('.node',has=pg.get_by_text('Hide the future',exact=True)).locator('.in').click(); pg.wait_for_timeout(300); ok('ends at real code','masked_fill' in pg.input_value('#src') and pg.inner_text('#files').strip()=='model.py' and pg.locator('#band div').count()==2 and pg.evaluate("document.getElementById('src').scrollTop")>300)
     ok('real tree and outline','train.py' in pg.inner_text('#tree') and 'config' in pg.inner_text('#tree') and 'CausalSelfAttention' in pg.inner_text('#symbols'))
-    pg.locator('#symbols button',has_text='generate').click(); ok('caret finds the graph part','Write one token' in pg.inner_text('#where')); pg.click('#plain'); ok('plain returns to graph',pg.locator('#canvas').is_visible())
+    pg.locator('#symbols button',has_text='generate').click(); ok('caret finds the graph part','Write one token' in pg.inner_text('#where')); pg.click('#tabGraph'); ok('graph tab returns to graph',pg.locator('#canvas').is_visible())
     for d in (60,420):
         pg.locator('#crumbs button').first.click(); pg.wait_for_timeout(700)
         for name in ('The model','Twelve blocks in a row','Look back at earlier tokens'):
             bx=pg.locator('.node',has=pg.get_by_text(name,exact=True)).bounding_box(); x,y=bx['x']+bx['width']*.8,bx['y']+bx['height']*.4; pg.mouse.click(x,y); pg.wait_for_timeout(d); pg.mouse.click(x,y); pg.wait_for_timeout(750)
         ok(f'double-click goes inside ({d} ms apart)',pg.locator('#crumbs button').count()==4)
     pg.locator('#crumbs button').first.click(); pg.wait_for_timeout(700); bx=pg.locator('.node',has=pg.get_by_text('Writing',exact=True)).first.bounding_box(); pg.mouse.dblclick(bx['x']+bx['width']*.8,bx['y']+30); pg.wait_for_timeout(700); ok('double-click by the panel side',pg.inner_text('#crumbs button:last-child')=='Writing')
-    pg.click('#asCode'); ok('code opens the file for where you are',pg.inner_text('#files span.on').strip()=='sample.py'); pg.click('#tabGraph')
+    pg.click('#tabCode'); ok('code opens the file for where you are',pg.inner_text('#files span.on').strip()=='sample.py'); pg.click('#tabGraph')
     pg.click('#home'); pg.click('#t-software'); pg.wait_for_timeout(300); pg.locator('.node',has=pg.get_by_text('What people see',exact=True)).locator('.tt').dblclick(); pg.wait_for_timeout(700); pg.locator('.node',has=pg.get_by_text('Log in',exact=True)).locator('.tt').dblclick(); pg.wait_for_timeout(500); ok('a part with nothing beneath opens in code',pg.locator('#ide').is_visible() and 'Log in' in pg.inner_text('#where'))
     pg.locator('#nofile [data-inside]').click(); ok('can still add parts inside',pg.inner_text('#crumbs button:last-child')=='Log in')
     pg.click('#home'); pg.click('#t-ideas'); pg.wait_for_timeout(300); pg.locator('.node',has=pg.get_by_text('Who it touches',exact=True)).locator('.tt').dblclick(); pg.wait_for_timeout(500); ok('ideas without code go inside instead',pg.locator('#canvas').is_visible() and pg.locator('#crumbs button').count()==2)

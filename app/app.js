@@ -192,7 +192,7 @@ function chrome() {
   $("rail").hidden = tab === "code";
   const g = gaps().length; $("gapsBtn").hidden = !g; $("gapsBtn").textContent = g === 1 ? "1 gap needs you" : g + " gaps need you";
   $("undo").disabled = !undo.length || running; $("redo").disabled = !redo.length || running;
-  $("plain").setAttribute("aria-pressed", tab !== "code" && !tech); $("tech").setAttribute("aria-pressed", tab !== "code" && tech); $("asCode").setAttribute("aria-pressed", tab === "code");
+  $("plain").setAttribute("aria-pressed", tab !== "code" && !tech); $("tech").setAttribute("aria-pressed", tab !== "code" && tech);
   $("empty").hidden = shown().length > 0; $("empty").textContent = at && !layer ? "Nothing in here yet. Double-click to add a part, or ask the agent to go deeper." : "Say something to the agent, or double-click to place the first node.";
   const t = doc.time, on = t.on && t.moments.length; $("work").classList.toggle("timed", !!on); $("time").hidden = !on || tab === "code";
   if (on) {
@@ -614,7 +614,7 @@ $("ide").addEventListener("click", ev => {
   }
 });
 const toGraph = () => { const first = tab !== "graph"; setTab("graph"); if (first) fit(); };
-$("tabGraph").onclick = toGraph; $("tabCode").onclick = $("asCode").onclick = () => setTab("code");
+$("tabGraph").onclick = toGraph; $("tabCode").onclick = () => setTab("code");
 async function zip(name) { try { const Z = await lib("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", "JSZip"), z = new Z(); everyFile().filter(f => f.n.code).forEach(f => z.file(f.path, f.n.code)); z.file("OUTLINE.md", outline()); await file(name + ".zip", await z.generateAsync({ type: "uint8array" }), "application/zip"); } catch { toast("The zip couldn't be made. Try again when you're online."); } }
 
 /* ---------- top bar ---------- */

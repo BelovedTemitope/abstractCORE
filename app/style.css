@@ -145,7 +145,7 @@ dialog{background:var(--surface);color:var(--ink);border:1px solid var(--line);b
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:8px 16px;border-radius:20px;font-weight:600;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100vw - 32px)}#toast.on{opacity:1}
 
 /* Code */
-#work.coding #up,#work.coding #crumbs{visibility:hidden}
+#work.coding .words,#work.coding .r2:not(:has(#gapsBtn:not([hidden]))){display:none}#work.coding #up,#work.coding #crumbs{visibility:hidden}
 #ide{position:absolute;inset:0;display:grid;grid-template-columns:248px minmax(0,1fr);background:var(--surface-2)}#work.chat #ide{right:380px}
 #side{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;padding-top:10px}#side input{margin:0 10px 8px;width:auto;font-size:14px;padding:6px 10px}
 #tree{overflow:auto;flex:1;padding-bottom:16px}#tree button{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:0;padding:5px 10px;font-weight:500;text-align:left;white-space:nowrap}#tree button:hover{background:var(--surface-2)}#tree button.on{background:color-mix(in srgb,var(--tc) 14%,var(--surface))}
