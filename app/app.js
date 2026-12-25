@@ -7,7 +7,7 @@ const clip = (s, n) => String(s ?? "").trim().slice(0, n);
 const code20 = s => String(s ?? "").replace(/\s+$/, "").slice(0, 20000);
 const base = s => clip(String(s ?? "").split(/[\\/]/).pop().replace(/[^\w.\- ]/g, ""), 60).replace(/^\.+/, "");
 const uid = p => p + Math.random().toString(36).slice(2, 9);
-const W = 224, COLORS = 6, MAX_DEPTH = 10, RUN_CAP = 40;
+const W = 224, SY = 13, MAX_DEPTH = 10, RUN_CAP = 40;
 
 let doc = null, at = null, layer = 0, sel = null, selEdge = null, tech = false;   // at: node we are inside; layer>0: whole-layer view
 let cam = { x: 0, y: 0, k: 1 }, cams = {}, undo = [], redo = [], busy = null, queue = [], glow = new Set(), fresh = new Set(), offs = {};
@@ -39,7 +39,9 @@ const kids = id => Object.values(doc.nodes).filter(n => (n.parent ?? null) === (
 const depth = id => { let d = 0; for (let n = doc.nodes[id]; n && d < 40; n = doc.nodes[n.parent]) d++; return d; };
 const maxDepth = () => Object.keys(doc.nodes).reduce((m, id) => Math.max(m, depth(id)), 1);
 const under = id => { const out = [id]; for (let i = 0; i < out.length; i++) kids(out[i]).forEach(k => out.push(k.id)); return out; };
-const color = d => `var(--l${Math.min(COLORS, Math.max(1, d))})`;
+/* colour says who made a part, or whose it is */
+const type = n => n.kind === "outside" ? "lib" : n.kind === "note" ? "doc" : n.by === "agent" ? "ai" : n.by === "template" ? "sys" : "you";
+const TYPE = { you: "You", ai: "Agent", sys: "Starter", lib: "Someone else's", doc: "Note" };
 const layerName = d => doc.layers[d - 1] || "Layer " + d;
 const mi = id => doc.time.moments.findIndex(m => m.id === id);
 const alive = o => { if (!doc.time.on || !doc.time.moments.length) return true; const t = doc.time.at, a = o.from ? mi(o.from) : -1, b = o.until ? mi(o.until) : -1; return !(a > t) && !(b >= 0 && t > b); };
@@ -66,7 +68,7 @@ function build(t) {
 /* left-to-right by connection; "all" re-lays everything, otherwise only nodes with no place yet */
 function arrange(parent, all) {
   const ns = kids(parent), ids = new Set(ns.map(n => n.id)), es = doc.edges.filter(e => ids.has(e.from) && ids.has(e.to));
-  const high = n => 104 + Math.min(5, Math.ceil((n.note || "").length / 30)) * 20 + (n.gap ? 80 : 0) + (kids(n.id).length ? 32 : 0);
+  const high = n => 116 + Math.min(5, Math.ceil((n.note || "").length / 30)) * 20 + (n.gap ? 80 : 0) + (kids(n.id).length ? 32 : 0);
   if (all || ns.every(n => n.x == null)) {
     const col = {}, walk = (id, seen) => { if (col[id] != null) return col[id]; if (seen.has(id)) return 0; seen.add(id); const c = es.filter(e => e.to === id && !seen.has(e.from)).reduce((m, e) => Math.max(m, walk(e.from, seen) + 1), 0); seen.delete(id); return col[id] = c; };
     ns.forEach(n => walk(n.id, new Set()));
@@ -145,14 +147,12 @@ const pos = n => { const o = layer ? offs[n.parent ?? ""] : null; return o ? { x
 const label = n => tech && n.tech ? n.tech : n.title;
 
 function nodeHTML(n) {
-  const c = kids(n.id).length, s = stateNow(n), p = pos(n), also = tech && n.tech && n.tech !== n.title ? n.title + ". " : "";
-  return `<div class="node ${n.kind} ${n.by} ${sel === n.id ? "sel" : ""} ${alive(n) ? "" : "off"} ${glow.has(n.id) ? "busy" : ""} ${fresh.has(n.id) ? "fresh" : ""}" data-id="${esc(n.id)}" tabindex="0" role="group" aria-label="${esc(label(n))}" style="left:${p.x}px;top:${p.y}px;--c:${color(depth(n.id))}"><header>${esc(label(n))}</header>${n.note || also ? `<p>${esc(also + (n.note || ""))}</p>` : ""}${s ? `<p class="now">${esc(s)}</p>` : ""}${n.gap ? `<div class="ask">${esc(n.gap.question)}</div>` : ""}${c || n.code ? `<button class="in"><svg><use href="#i-in"/></svg>${c ? c + (c === 1 ? " part" : " parts") + " inside" : "Code inside"}</button>` : ""}<i class="sock l"></i><i class="sock r"></i></div>`;
+  const c = kids(n.id).length, s = stateNow(n), p = pos(n), t = type(n), also = tech && n.tech && n.tech !== n.title ? n.title + ". " : "";
+  return `<div class="node t-${t} ${c ? "stack" : ""} ${sel === n.id ? "sel" : ""} ${alive(n) ? "" : "off"} ${glow.has(n.id) ? "busy" : ""} ${fresh.has(n.id) ? "fresh" : ""}" data-id="${esc(n.id)}" tabindex="0" role="group" aria-label="${esc(label(n) + ", " + TYPE[t] + (n.gap ? ", needs you" : ""))}" style="left:${p.x}px;top:${p.y}px"><header>${TYPE[t]}${n.by === "agent" && t !== "ai" ? "<i>Agent</i>" : ""}</header>${n.gap ? `<span class="badge" aria-hidden="true">!</span>` : ""}<div class="tt">${esc(label(n))}</div>${n.note || also ? `<p>${esc(also + (n.note || ""))}</p>` : ""}${s ? `<p class="now">${esc(s)}</p>` : ""}${n.gap ? `<div class="ask">${esc(n.gap.question)}</div>` : ""}${c || n.code ? `<button class="in"><svg><use href="#i-in"/></svg>${c ? c + (c === 1 ? " part" : " parts") + " inside" : "Code inside"}</button>` : `<div class="end"></div>`}<i class="sock l"></i><i class="sock r"></i></div>`;
 }
 function render() {
   if (!doc) return;
   if (at && !doc.nodes[at]) at = null;
-  const d = layer || depth(at) + 1;
-  $("work").style.setProperty("--d", color(d));
   $("frames").innerHTML = groupOffsets().map(f => `<div class="frame" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px"><b>${esc(label(doc.nodes[f.g]))}</b></div>`).join("");
   const had = document.activeElement?.closest?.(".node")?.dataset.id;
   $("nodes").innerHTML = shown().map(nodeHTML).join("");
@@ -168,7 +168,7 @@ function wires(ghost) {
     const k = a + ">" + b, own = a === e.from && b === e.to; if (seen[k] && !own) return; if (seen[k]) out.splice(out.indexOf(seen[k]), 1); out.push(seen[k] = { e, a, b, own });
   });
   $("wires").innerHTML = out.map(({ e, a, b, own }) => {
-    const A = pos(doc.nodes[a]), B = pos(doc.nodes[b]), p = { x: A.x + W, y: A.y + 17 }, q = { x: B.x, y: B.y + 17 }, d = path(p, q);
+    const A = pos(doc.nodes[a]), B = pos(doc.nodes[b]), p = { x: A.x + W, y: A.y + SY }, q = { x: B.x, y: B.y + SY }, d = path(p, q);
     const on = alive(e) && alive(doc.nodes[a]) && alive(doc.nodes[b]), hot = sel === a || sel === b || selEdge === e.id, g = e.line === "glow" || glow.has(a) || glow.has(b);
     return `<path class="w ${esc(e.line)} ${g ? "glow" : ""} ${hot ? "hot" : ""} ${on ? "" : "off"} ${e.by === "agent" ? "agent" : ""}" d="${d}"/>${own ? `<path class="hit" data-e="${esc(e.id)}" d="${d}"/>` : ""}${e.label && on ? `<text x="${(p.x + q.x) / 2}" y="${(p.y + q.y) / 2 + 4}">${esc(e.label)}</text>` : ""}`;
   }).join("") + (ghost ? `<path class="w glow" d="${ghost}"/>` : "");
@@ -176,10 +176,11 @@ function wires(ghost) {
 function chrome() {
   if (document.activeElement !== $("pname")) $("pname").value = doc.name;
   const trail = []; for (let n = doc.nodes[at]; n; n = doc.nodes[n.parent]) trail.unshift(n);
-  $("crumbs").innerHTML = layer ? `<button data-go="">Every part at “${esc(layerName(layer))}”</button>` : (trail.length ? `<button data-go="">Top</button>` : "") + trail.map((n, i) => `<span style="--c:${color(i + 2)}">/</span><button data-go="${esc(n.id)}">${esc(label(n))}</button>`).join("");
+  $("crumbs").innerHTML = layer ? `<button data-go="">Every part at “${esc(layerName(layer))}”</button>` : `<button data-go="">Whole idea</button>` + trail.map(n => `<span>›</span><button data-go="${esc(n.id)}">${esc(label(n))}</button>`).join("");
+  $("up").disabled = !at && !layer;
   const here = layer || depth(at) + 1, m = Math.max(maxDepth(), here);
-  $("rail").innerHTML = Array.from({ length: m }, (_, i) => i + 1).map(i => `<button data-l="${i}" class="${i === here ? "here" : ""}" aria-pressed="${layer === i}" style="--c:${color(i)}" title="See everything at this layer"><span>${esc(layerName(i))}</span></button>`).join("");
-  $("rail").hidden = tab === "code" || !!(sel || selEdge);
+  $("rail").innerHTML = Array.from({ length: m }, (_, i) => i + 1).map(i => `<button data-l="${i}" class="${i === here ? "here" : ""}" aria-pressed="${layer === i}" title="See everything at this layer"><span>${esc(layerName(i))}</span></button>`).join("");
+  $("rail").hidden = tab === "code";
   const g = gaps().length; $("gapsBtn").hidden = !g; $("gapsBtn").textContent = g === 1 ? "1 gap needs you" : g + " gaps need you";
   $("undo").disabled = !undo.length || running; $("redo").disabled = !redo.length || running;
   $("plain").setAttribute("aria-pressed", !tech); $("tech").setAttribute("aria-pressed", tech);
@@ -199,7 +200,7 @@ function fit() {
   const ns = [...$("nodes").children], r = $("canvas").getBoundingClientRect(); if (!r.width) return;
   if (!ns.length) { cam = { x: r.width / 2 - W / 2, y: r.height / 2 - 60, k: 1 }; return place(); }
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9; ns.forEach(e => { a = Math.min(a, e.offsetLeft); b = Math.min(b, e.offsetTop); c = Math.max(c, e.offsetLeft + W); d = Math.max(d, e.offsetTop + e.offsetHeight); });
-  const wide = r.width > 760, L = wide ? 176 : 28, T = 44, B = $("time").hidden ? 74 : 150, k = Math.max(.2, Math.min(1.100, (r.width - L - 40) / (c - a), (r.height - T - B) / (d - b)));
+  const wide = r.width > 760, L = wide ? 176 : 28, T = wide ? 44 : 96, B = $("time").hidden ? 74 : 150, k = Math.max(.2, Math.min(1.100, (r.width - L - 40) / (c - a), (r.height - T - B) / (d - b)));
   cam = { k, x: L + (r.width - L - 40 - (c - a) * k) / 2 - a * k, y: T + (r.height - T - B - (d - b) * k) / 2 - b * k }; place();
 }
 const viewKey = () => layer ? "L" + layer : at || "";
@@ -210,21 +211,21 @@ const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === (cur || "") ? "sel
 function inspect() {
   const box = $("inspect"), n = doc.nodes[sel], e = doc.edges.find(e => e.id === selEdge), f = document.activeElement;
   if (box.contains(f) && f.id && box.dataset.k === String(sel || selEdge) && /INPUT|TEXTAREA/.test(f.tagName)) return;
-  box.hidden = tab === "code" || (!n && !e); box.dataset.k = String(sel || selEdge); if (box.hidden) return;
+  box.hidden = tab === "code" || (!n && !e); box.dataset.k = String(sel || selEdge); $("work").classList.toggle("sheet", !box.hidden); if (box.hidden) return;
   if (e) {
     box.innerHTML = `<div class="top"><span>${esc(label(doc.nodes[e.from]))} to ${esc(label(doc.nodes[e.to]))}</span><button class="ico" data-a="close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div><label for="el">What passes between them</label><input id="el" value="${esc(e.label)}"><label for="es">Line</label><select id="es">${[["solid", "Solid: something passes along"], ["thin", "Thin: a looser relation"], ["glow", "Glowing: the path to follow"], ["broken", "Broken: unsettled, or leads outside"]].map(([v, t]) => opt(v, t, e.line)).join("")}</select><div class="row"><button data-a="flip">Turn around</button><button class="danger" data-a="cut">Disconnect</button></div>`;
     return;
   }
-  const by = { you: "Yours", template: "From the template", agent: "Filled in by the agent" }[n.by], ms = doc.time.moments, m = ms[doc.time.at];
+  const by = { you: "Yours", template: "Starter, yours to change", agent: "Filled in by the agent" }[n.by], ms = doc.time.moments, m = ms[doc.time.at];
   const links = doc.edges.filter(e => e.from === n.id || e.to === n.id);
-  box.innerHTML = `<div class="top"><span>${by}</span><button class="ico" data-a="close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
-  ${n.gap ? `<div class="gapbox"><b>${esc(n.gap.question)}</b>${n.gap.options.map((o, i) => `<button data-o="${i}">${esc(o)}</button>`).join("")}<form id="gf"><input id="ga" placeholder="Answer in your words" aria-label="Your answer"></form></div>` : ""}
+  box.innerHTML = `<div class="top"><span class="pill t-${n.by === "agent" ? "ai" : n.by === "template" ? "sys" : "you"}">${by}</span><button class="ico" data-a="close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  ${n.gap ? `<div class="gapbox"><span class="pill must">You must decide</span><b>${esc(n.gap.question)}</b>${n.gap.options.map((o, i) => `<button data-o="${i}">${esc(o)}</button>`).join("")}<form id="gf"><input id="ga" placeholder="Answer in your words" aria-label="Your answer"></form></div>` : ""}
   <label for="nt">Name</label><input id="nt" value="${esc(n.title)}"><label for="nn">In plain words</label><textarea id="nn">${esc(n.note)}</textarea><label for="nc">Technical name</label><input id="nc" value="${esc(n.tech)}">
   <label for="nk">Kind</label><select id="nk">${opt("part", "A part of it", n.kind)}${opt("note", "A loose note", n.kind)}${opt("outside", "Someone else's (service, library)", n.kind)}</select>
   ${doc.time.on && m ? `<label for="ns">What is true at “${esc(m.name)}”</label><textarea id="ns">${esc(n.states?.[m.id] || "")}</textarea><label for="nf">Appears</label><select id="nf">${opt("", "From the start", n.from)}${ms.map(m => opt(m.id, m.name, n.from)).join("")}</select><label for="nu">Last seen</label><select id="nu">${opt("", "Stays to the end", n.until)}${ms.map(m => opt(m.id, m.name, n.until)).join("")}</select>` : ""}
   ${n.code != null ? `<label for="ncode">Code${n.lang ? " (" + esc(n.lang) + ")" : ""}</label><textarea id="ncode" class="code" spellcheck="false">${esc(n.code)}</textarea>` : ""}
   ${links.length ? `<label>Connected to</label><ul>${links.map(e => { const o = doc.nodes[e.from === n.id ? e.to : e.from]; return `<li><button data-j="${esc(o.id)}">${esc(label(o))}${e.label ? ", “" + esc(e.label) + "”" : ""}</button></li>`; }).join("")}</ul>` : ""}
-  <div class="row"><button data-a="in">Go inside</button><button data-a="code">${n.code ? "Open its code" : "See in code"}</button><button data-a="deep">Go one deeper</button><button data-a="help">Suggest</button>${n.by === "agent" ? `<button data-a="keep">Make it mine</button>` : ""}<button class="danger" data-a="del">Delete</button></div>`;
+  <div class="row"><button class="go" data-a="in">Go inside</button><button data-a="code">${n.code ? "Open its code" : "See in code"}</button><button data-a="deep">Go one deeper</button><button data-a="help">Suggest</button>${n.by === "agent" ? `<button data-a="keep">Make it mine</button>` : ""}<button class="danger" data-a="del">Delete</button></div>`;
 }
 $("inspect").addEventListener("change", ev => {
   const v = ev.target.value, n = doc.nodes[sel], e = doc.edges.find(e => e.id === selEdge), k = ev.target.id; if (k === "ga") return;
@@ -286,12 +287,12 @@ canvas.addEventListener("pointermove", ev => {
   if (!pts.has(ev.pointerId)) return; pts.set(ev.pointerId, ev);
   if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) zoom(d / pinch, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch = d; return; }
   if (!drag) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; drag.moved = true;
-  if (drag.sock) { const n = doc.nodes[drag.id], p = pos(n), s = { x: p.x + (drag.sock === "r" ? W : 0), y: p.y + 17 }, m = toWorld(ev.clientX, ev.clientY); wires(drag.sock === "r" ? path(s, m) : path(m, s)); }
+  if (drag.sock) { const n = doc.nodes[drag.id], p = pos(n), s = { x: p.x + (drag.sock === "r" ? W : 0), y: p.y + SY }, m = toWorld(ev.clientX, ev.clientY); wires(drag.sock === "r" ? path(s, m) : path(m, s)); }
   else if (drag.id) { const n = doc.nodes[drag.id]; if (!n) return; n.x = Math.round(drag.nx + dx / cam.k); n.y = Math.round(drag.ny + dy / cam.k); const p = pos(n), el = $("nodes").querySelector(`[data-id="${CSS.escape(n.id)}"]`); if (el) { el.style.left = p.x + "px"; el.style.top = p.y + "px"; } wires(); }
   else { canvas.classList.add("pan"); cam.x = drag.cx + dx; cam.y = drag.cy + dy; place(); }
 });
 /* the details panel must not sit on top of the node it describes */
-function uncover(el) { if (!el || canvas.clientWidth < 620) return; const r = el.getBoundingClientRect(), edge = canvas.getBoundingClientRect().left + 326; if (r.left < edge) { cam.x += edge - r.left; place(); } }
+function uncover(el) { if (!el || canvas.clientWidth < 620) return; const r = el.getBoundingClientRect(), edge = canvas.getBoundingClientRect().right - 340; if (r.right > edge) { cam.x -= r.right - edge; place(); } }
 function up(ev) {
   pts.delete(ev.pointerId); canvas.classList.remove("pan"); pinch = 0; const d = drag; drag = null; if (!d) return;
   if (ev.type === "pointercancel") return render();
@@ -315,10 +316,10 @@ function closePop() { $("menu").hidden = true; $("menu").onclick = $("menu").onc
 function addMenu(x, y, then, parent) {
   if (layer && parent === undefined) return toast("Open one part first, then add inside it");
   const p = toWorld(x, y);
-  pop(`<button data-k="part">Part<i>A piece of what you're making</i></button><button data-k="note">Loose note<i>A thought, in your own words</i></button><button data-k="outside">Someone else's<i>A service, library or source</i></button>`, x, y);
+  pop(`<button data-k="part"><span class="dotk t-you"></span>Part<i>A piece of what you're making</i></button><button data-k="note"><span class="dotk t-doc"></span>Loose note<i>A thought, in your own words</i></button><button data-k="outside"><span class="dotk t-lib"></span>Someone else's<i>A service, library or source</i></button>`, x, y);
   $("menu").onclick = ev => {
     const b = ev.target.closest("[data-k]"); if (!b) return; const id = uid("n"), home = parent === undefined ? at : parent, o = layer ? offs[home ?? ""] || { x: 0, y: 0 } : { x: 0, y: 0 };
-    closePop(); change(() => { doc.nodes[id] = { id, parent: home ?? null, title: b.dataset.k === "note" ? "Note" : "New part", tech: "", note: "", kind: b.dataset.k, by: "you", x: Math.round(p.x - o.x), y: Math.round(p.y - o.y - 17) }; then && then(id); sel = id; selEdge = null; });
+    closePop(); change(() => { doc.nodes[id] = { id, parent: home ?? null, title: b.dataset.k === "note" ? "Note" : "New part", tech: "", note: "", kind: b.dataset.k, by: "you", x: Math.round(p.x - o.x), y: Math.round(p.y - o.y - SY) }; then && then(id); sel = id; selEdge = null; });
     $("nt")?.focus(); $("nt")?.select();
   };
 }
@@ -340,7 +341,7 @@ addEventListener("keydown", ev => {
 const HELLO = { library: ["Which library or API?", "Name it, or paste its docs or code. You'll see what it offers first and go down from there."], story: ["Tell me the story so far", "Talk through who's in it and what happens, or bring in your draft."] };
 function talkLog() {
   const h = HELLO[doc.template] || ["Tell me about your idea", "Start anywhere. Half-finished sentences are fine, and you can change your mind as you go."];
-  $("log").innerHTML = (doc.chat.length ? "" : `<div class="hello"><b>${h[0]}</b><p>${h[1]}</p></div>`) + doc.chat.slice(-60).map(m => `<div class="msg ${m.who === "you" ? "you" : m.err ? "err" : ""}">${esc(m.text)}</div>` + (m.sug || []).map((s, j) => `<div class="sug ${s.state ? "taken" : ""}"><b>${esc(s.text)}</b><p>${esc(s.state === "yes" ? "Added" : s.state === "no" ? "Left out" : s.why)}</p>${s.state ? "" : `<button class="yes" data-s="${esc(m.id)}:${j}:yes">Add it</button><button data-s="${esc(m.id)}:${j}:no">Not this</button>`}</div>`).join("")).join("") + (busy ? `<div class="think">${esc(busy)}</div>` : "");
+  $("log").innerHTML = (doc.chat.length ? "" : `<div class="msg hello"><b>${h[0]}</b>${h[1]}</div>`) + doc.chat.slice(-60).map(m => `<div class="msg ${m.who === "you" ? "you" : m.err ? "err" : ""}">${esc(m.text)}</div>` + (m.sug || []).map((s, j) => `<div class="sug ${s.state ? "taken" : ""}"><span class="pill">Suggestion</span><b>${esc(s.text)}</b><p>${esc(s.state === "yes" ? "Added" : s.state === "no" ? "Left out" : s.why)}</p>${s.state ? "" : `<button class="yes" data-s="${esc(m.id)}:${j}:yes">Add it</button><button data-s="${esc(m.id)}:${j}:no">Not this</button>`}</div>`).join("")).join("") + (busy ? `<div class="think">${esc(busy)}</div>` : "");
   $("log").scrollTop = 1e9; $("stuck").disabled = $("deeper").disabled = !!busy || running; $("handover").hidden = !Object.keys(doc.nodes).length;
   $("run").hidden = !running;
 }
@@ -495,8 +496,8 @@ function ide() {
   const every = everyFile(), q = $("find").value.trim().toLowerCase(), ids = new Set(every.map(f => f.id)); openFiles = openFiles.filter(id => ids.has(id)); if (!ids.has(cur)) cur = openFiles[0] || null;
   const list = q ? every.filter(f => f.path.toLowerCase().includes(q) || (f.n.code || "").toLowerCase().includes(q) || f.n.title.toLowerCase().includes(q)).map(f => ({ ...f, name: f.path, d: 0 })) : project();
   const cls = f => f.folder ? "dir" : f.n.gap ? "gap" : f.n.kind === "outside" && !f.n.code ? "ext" : f.n.code ? "" : "none";
-  const top = $("tree").scrollTop; $("tree").innerHTML = list.map(f => `<button class="${cls(f)} ${!f.folder && f.id === cur ? "on" : ""}" data-${f.folder ? "dir" : "file"}="${esc(f.id)}" style="padding-left:${12 + f.d * 15}px;--c:${color(depth(f.id))}" ${f.folder ? `aria-expanded="${!shut.has(f.id)}"` : ""} title="${esc(doc.nodes[f.id].title)}">${esc(f.name)}</button>`).join("") || `<p>${q ? "Nothing matches." : "No parts yet. Describe the project and its folders appear here."}</p>`; $("tree").scrollTop = top;
-  $("files").innerHTML = openFiles.map(id => { const f = every.find(f => f.id === id); return `<span class="${id === cur ? "on" : ""}" style="--c:${color(depth(id))}"><button role="tab" aria-selected="${id === cur}" data-file="${esc(id)}">${esc(f.name)}</button><button class="ico" data-shut="${esc(id)}" aria-label="Close ${esc(f.name)}"><svg><use href="#i-x"/></svg></button></span>`; }).join("");
+  const top = $("tree").scrollTop; $("tree").innerHTML = list.map(f => `<button class="t-${type(doc.nodes[f.id])} ${cls(f)} ${!f.folder && f.id === cur ? "on" : ""}" data-${f.folder ? "dir" : "file"}="${esc(f.id)}" style="padding-left:${12 + f.d * 15}px" ${f.folder ? `aria-expanded="${!shut.has(f.id)}"` : ""} title="${esc(doc.nodes[f.id].title)}">${esc(f.name)}</button>`).join("") || `<p>${q ? "Nothing matches." : "No parts yet. Describe the project and its folders appear here."}</p>`; $("tree").scrollTop = top;
+  $("files").innerHTML = openFiles.map(id => { const f = every.find(f => f.id === id); return `<span class="t-${type(doc.nodes[id])} ${id === cur ? "on" : ""}"><button role="tab" aria-selected="${id === cur}" data-file="${esc(id)}">${esc(f.name)}</button><button class="ico" data-shut="${esc(id)}" aria-label="Close ${esc(f.name)}"><svg><use href="#i-x"/></svg></button></span>`; }).join("");
   const f = every.find(f => f.id === cur), n = f && f.n, has = !!(n && n.code != null); $("pad").hidden = !has; $("nofile").hidden = has;
   $("where").hidden = !f; if (f) $("where").innerHTML = `<div><b>${esc(n.title)}</b><p>${esc(n.note)}</p></div><button data-show="${esc(n.id)}">Show in graph</button>`;
   if (has && ($("src").dataset.id !== cur || $("src").value !== n.code)) { $("src").dataset.id = cur; $("src").value = n.code; repaint(n); $("src").scrollTop = $("src").scrollLeft = 0; } if (!has) $("src").dataset.id = "";
@@ -529,6 +530,7 @@ $("pname").onkeydown = ev => { if (ev.key === "Enter") ev.target.blur(); };
 $("crumbs").onclick = ev => { const b = ev.target.closest("[data-go]"); if (b) go(b.dataset.go || null); };
 $("rail").onclick = ev => { const b = ev.target.closest("[data-l]"); if (!b) return; const l = +b.dataset.l; layer === l || l === 1 ? go(null) : go(null, l); };
 $("plain").onclick = () => { tech = false; render(); }; $("tech").onclick = () => { tech = true; render(); };
+$("up").onclick = () => go(layer ? null : doc.nodes[at]?.parent);
 $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo);
 $("fit").onclick = fit; $("tidy").onclick = () => { change(() => layer ? new Set(shown().map(n => n.parent)).forEach(p => arrange(p, true)) : arrange(at, true)); fit(); };
 $("addBtn").onclick = () => { const r = canvas.getBoundingClientRect(); addMenu(r.left + r.width / 2, r.top + r.height / 3); };
@@ -537,8 +539,8 @@ let gi = 0; $("gapsBtn").onclick = () => { const g = gaps(); reveal(g[gi++ % g.l
 $("time").addEventListener("input", ev => { doc.time.at = +ev.target.value; save(); }); $("time").addEventListener("click", ev => { const b = ev.target.closest("[data-m]"); if (b) { doc.time.at = +b.dataset.m; save(); } });
 $("gear").onclick = () => {
   if (!$("menu").hidden) return closePop(); const r = $("gear").getBoundingClientRect(); $("gear").setAttribute("aria-expanded", true);
-  pop(`<label><input type="checkbox" id="ton" ${doc.time.on ? "checked" : ""}><span>Timeline<i>Move through time and watch the graph change</i></span></label><button data-g="moments">Name the moments<i>Chapters, stages, versions</i></button><button data-g="layers">Name the layers<i>What each depth means here</i></button>`, r.right, r.bottom + 4, true);
-  $("menu").onchange = ev => { const on = ev.target.checked; closePop(); if (on && !doc.time.moments.length) return listDialog("Name the moments", "One per line, in order.", ["Beginning", "Middle", "End"], v => change(() => { setMoments(v); doc.time.on = true; })); change(() => { doc.time.on = on; }); };
+  pop(`<label><input type="checkbox" id="ton" ${doc.time.on ? "checked" : ""}><span>Timeline<i>Move through time and watch the graph change</i></span></label><label><input type="checkbox" id="lon" ${look() === "light" ? "checked" : ""}><span>Light look<i>Dark is the default</i></span></label><button data-g="moments">Name the moments<i>Chapters, stages, versions</i></button><button data-g="layers">Name the layers<i>What each depth means here</i></button>`, r.right, r.bottom + 4, true);
+  $("menu").onchange = ev => { const on = ev.target.checked; closePop(); if (ev.target.id === "lon") return setLook(on ? "light" : "dark"); if (on && !doc.time.moments.length) return listDialog("Name the moments", "One per line, in order.", ["Beginning", "Middle", "End"], v => change(() => { setMoments(v); doc.time.on = true; })); change(() => { doc.time.on = on; }); };
   $("menu").onclick = ev => { const g = ev.target.closest("[data-g]")?.dataset.g; if (!g) return; closePop(); g === "layers" ? listDialog("Name the layers", "One per line, from the broadest to the most detailed.", doc.layers.length ? doc.layers : ["Main parts", "Pieces", "Detail"], v => change(() => { doc.layers = v; })) : listDialog("Name the moments", "One per line, in order. Renaming a line keeps what happens in it.", doc.time.moments.length ? doc.time.moments.map(m => m.name) : ["Beginning", "Middle", "End"], v => change(() => { setMoments(v); doc.time.on = true; })); };
 };
 function setMoments(v) {   /* same name keeps its id; otherwise a renamed line keeps the id at that place */
@@ -573,12 +575,15 @@ async function file(filename, data, type) {
   if (window.claude?.use) return toast("Saving files isn't available in this view. Use Copy the outline.");
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+const look = () => document.documentElement.dataset.look;
+function setLook(l) { document.documentElement.dataset.look = l; $("look1").textContent = l === "light" ? "Dark look" : "Light look"; try { localStorage.setItem("abstractcore-look", l); } catch { /* this visit only */ } }
 let tt; function toast(t) { $("toast").textContent = t; $("toast").classList.add("on"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("on"), 3600); }
 
 /* ---------- start screen ---------- */
 function thumb(t) {
   const d = build(t), ns = Object.values(d.nodes).filter(n => !n.parent), x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), w = Math.max(...ns.map(n => n.x)) - x0 + W, h = Math.max(...ns.map(n => n.y)) - y0 + 130, vw = Math.max(w + 160, (h + 160) * 16 / 9), vh = vw * 9 / 16;
-  return `<svg viewBox="${x0 - (vw - w) / 2} ${y0 - (vh - h) / 2} ${vw} ${vh}" aria-hidden="true">${d.edges.filter(e => !d.nodes[e.from].parent && !d.nodes[e.to].parent).map(e => { const a = d.nodes[e.from], b = d.nodes[e.to]; return `<path d="${path({ x: a.x + W, y: a.y + 30 }, { x: b.x, y: b.y + 30 })}" fill="none" stroke="#8b9097" stroke-width="${e.line === "thin" ? 4 : 8}" ${e.line === "broken" ? 'stroke-dasharray="22 18"' : ""}/>`; }).join("")}${ns.map(n => { const c = Object.values(d.nodes).some(k => k.parent === n.id), note = n.kind === "note"; return `<rect x="${n.x}" y="${n.y}" width="${W}" height="130" rx="${note ? 6 : 16}" fill="${note ? "#e9e6dc" : "#43474d"}"/>${note ? "" : `<rect x="${n.x}" y="${n.y}" width="${W}" height="46" rx="14" fill="var(--l1)"/>`}${c ? `<rect x="${n.x + 24}" y="${n.y + 78}" width="110" height="20" rx="5" fill="var(--l2)"/><rect x="${n.x + 24}" y="${n.y + 106}" width="66" height="10" rx="4" fill="var(--l3)"/>` : ""}`; }).join("")}</svg>`;
+  const at = n => `var(--${{ lib: "lib", doc: "doc" }[type(n)] || "sys"})`;
+  return `<svg class="dots" viewBox="${x0 - (vw - w) / 2} ${y0 - (vh - h) / 2} ${vw} ${vh}" aria-hidden="true">${d.edges.filter(e => !d.nodes[e.from].parent && !d.nodes[e.to].parent).map(e => { const a = d.nodes[e.from], b = d.nodes[e.to]; return `<path d="${path({ x: a.x + W, y: a.y + 30 }, { x: b.x, y: b.y + 30 })}" fill="none" stroke="var(--edge)" stroke-width="${e.line === "thin" ? 4 : 7}" ${e.line === "broken" ? 'stroke-dasharray="20 18"' : ""}/>`; }).join("")}${ns.map(n => { const c = at(n), more = Object.values(d.nodes).some(k => k.parent === n.id), box = (o, f, extra = "") => `<rect x="${n.x + o}" y="${n.y + o}" width="${W}" height="126" rx="20" fill="${f}" stroke="${c}" stroke-width="7" ${extra}/>`; return `${more ? box(16, "var(--surface-2)", 'stroke-opacity=".5"') : ""}${box(0, "var(--surface)", type(n) === "doc" ? 'stroke-dasharray="20 14"' : "")}<path d="M${n.x + 4} ${n.y + 38}V${n.y + 20}q0-16 16-16H${n.x + W - 20}q16 0 16 16v18z" fill="${c}" fill-opacity=".3"/><rect x="${n.x + 24}" y="${n.y + 60}" width="${100 + n.title.length * 3}" height="14" rx="7" fill="var(--ink)" fill-opacity=".85"/><rect x="${n.x + 24}" y="${n.y + 88}" width="${90 + (n.note.length % 60)}" height="10" rx="5" fill="var(--ink-2)" fill-opacity=".6"/>`; }).join("")}</svg>`;
 }
 $("tpls").innerHTML = TEMPLATES.map(t => `<button class="tpl" data-t="${t.id}" id="t-${t.id}">${thumb(t)}<span><b>${esc(t.name)}</b><i>${esc(t.for)}</i></span></button>`).join("");
 function recents(all = Store.all()) {
@@ -598,6 +603,7 @@ $("start").addEventListener("click", ev => {
   if (r) { const d = Store.all()[r.dataset.r]; if (d) open(d); }
   if (x) { if (x.dataset.sure) { Store.del(x.dataset.del); recents(); } else { x.dataset.sure = 1; x.classList.remove("ico"); x.classList.add("danger"); x.textContent = "Delete"; setTimeout(recents, 3500); } }
 });
+$("look1").onclick = () => setLook(look() === "light" ? "dark" : "light");
 $("openFile").onclick = () => $("projFile").click(); $("connect1").onclick = connect;
 $("projFile").onchange = async ev => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
@@ -618,6 +624,7 @@ function load(j) {
 }
 
 /* ---------- begin ---------- */
+try { if (localStorage.getItem("abstractcore-look") === "light") setLook("light"); } catch { /* dark */ }
 recents();
 try { const id = sessionStorage.getItem("abstractcore-open"), d = id && Store.all()[id]; if (d) open(d); } catch { /* start screen */ }
 addEventListener("resize", () => doc && place());

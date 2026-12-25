@@ -7,7 +7,7 @@ Run it from the repo root with `npx serve .` or `python3 -m http.server`, then o
 | File | What it holds |
 |---|---|
 | `index.html` | The page and its icons |
-| `style.css` | The look. Colour means depth: `--l1` is the surface, `--l6` the core |
+| `style.css` | The look, taken from the demos in `prototype/`. Colour says who made a part or whose it is |
 | `templates.js` | The eight starting graphs |
 | `agent.js` | The agent's instructions and the two ways to reach a model |
 | `app.js` | Projects, canvas, layers, time, code view, and checking what the agent proposes |
