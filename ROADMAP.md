@@ -13,16 +13,24 @@
 - [x] Architect-view web demo on the real engine; both prototypes' samples as example files
 - [x] Test suite and CI
 
+## v0.2: the workspace (prototype)
+
+- [x] Start screen: blank or one of eight templates
+- [x] Infinite canvas: add, rename, move, connect, delete, undo, whole-layer view
+- [x] Live agent: talk, type or bring in a document or library; suggestions; gaps instead of guesses
+- [x] Hand over: the agent fills in the layers beneath, marked as its own work
+- [x] Timeline, with parts and connections that change over time
+- [x] Code view: the same project as folders and files
+- [ ] Judge the agent's answers against real projects and tune its instructions
+- [ ] Run the workspace on the graph core, with one file format and the decision ledger
+
 ## Next
 
-- [ ] **Live AI**: intent → graph through a provider-agnostic interface; the model must emit `must` questions instead of guessing, and a `why` plus alternatives for every decision
-- [ ] Architect edits in the demo: add, rename, move and connect parts directly
-- [ ] Open and save local `.acore.json` files in the demo
+- [ ] **Decisions in the workspace**: a `why` plus alternatives for every choice the agent makes
 - [ ] Publish the core to npm
 
 ## Later
 
-- [ ] Graph → code for function-level nodes, traceable to the decisions above them
 - [ ] Code → graph: read an existing repository into layers, with implicit decisions in the ledger
 - [ ] Change propagation: regenerate only the affected branch and show it as a ledger diff
 - [ ] Multi-person review: who accepted which AI decision, and when

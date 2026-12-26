@@ -1,0 +1,6 @@
+{
+  "name": "weather-in-a-sentence",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node main.js", "test": "node --test" }
+}

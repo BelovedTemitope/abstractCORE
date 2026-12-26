@@ -1,0 +1,6 @@
+{
+  "name": "stripe-payments-example",
+  "private": true,
+  "type": "module",
+  "dependencies": { "stripe": "^23.4.0" }
+}
