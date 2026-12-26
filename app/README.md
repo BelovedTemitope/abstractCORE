@@ -10,6 +10,9 @@ Run it from the repo root with `npx serve .` or `python3 -m http.server`, then o
 | `style.css` | The look, taken from the demos in `prototype/`. Colour says who made a part or whose it is |
 | `templates.js` | The eight starting graphs |
 | `example-nanogpt.js` | Worked example. Built by `scripts/build_nanogpt_example.py`; opens at `#nanogpt` |
+| `example-requests.js` | Sample: Requests, with its real source (Apache 2.0). Built by `scripts/build_requests_example.py` |
+| `samples-code.js` | Samples with small projects behind them: Stripe, weather, Three.js, Threadline. Built by `scripts/build_code_samples.py` from `examples/projects` |
+| `samples-ideas.js` | Samples of ideas, stories and systems. Built by `scripts/build_idea_samples.py` |
 | `agent.js` | The agent's instructions and the two ways to reach a model |
 | `app.js` | Projects, canvas, layers, time, code view, and checking what the agent proposes |
 

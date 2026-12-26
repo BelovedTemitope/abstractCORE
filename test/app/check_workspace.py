@@ -2,7 +2,7 @@
 From the repo root: pip install playwright && playwright install chromium
 Then: python3 -m http.server 8123 &  python3 test/app/check_workspace.py
 """
-import json,sys
+import json,re,sys
 from playwright.sync_api import sync_playwright
 MOCK="""window.claude={use:async n=>{ if(n!=='sample')return null;
  const s=()=>{}; s.limits=async()=>({}); window.__p=[];
@@ -64,6 +64,23 @@ with sync_playwright() as pw:
     pg.click('#home'); pg.click('#t-software'); pg.wait_for_timeout(300); pg.locator('.node',has=pg.get_by_text('What people see',exact=True)).locator('.tt').dblclick(); pg.wait_for_timeout(700); pg.locator('.node',has=pg.get_by_text('Log in',exact=True)).locator('.tt').dblclick(); pg.wait_for_timeout(500); ok('a part with nothing beneath opens in code',pg.locator('#ide').is_visible() and 'Log in' in pg.inner_text('#where'))
     pg.locator('#nofile [data-inside]').click(); ok('can still add parts inside',pg.inner_text('#crumbs button:last-child')=='Log in')
     pg.click('#home'); pg.click('#t-ideas'); pg.wait_for_timeout(300); pg.locator('.node',has=pg.get_by_text('Who it touches',exact=True)).locator('.tt').dblclick(); pg.wait_for_timeout(500); ok('ideas without code go inside instead',pg.locator('#canvas').is_visible() and pg.locator('#crumbs button').count()==2)
+    # every sample: opens, goes down its own suggested path, and each part with code lands on its own lines
+    ex=pg.evaluate("EXAMPLES.map(x=>({id:x.id,hello:x.hello,files:x.files||null,nodes:Object.values(x.doc.nodes)}))"); ok('samples are listed',pg.evaluate("document.querySelectorAll('#exampleList [data-x]').length")==len(ex)>=13)
+    for x in ex:
+        pg.click('#home'); pg.click('#x-'+x['id']); pg.wait_for_timeout(450); by={n['id']:n for n in x['nodes']}; top=sum(n['parent'] is None for n in x['nodes']); good=pg.locator('.node').count()==top; bad=[]
+        deep=lambda n: [] if n is None else deep(by.get(n['parent']))+[n]
+        for n in [n for n in x['nodes'] if n.get('src') or n.get('code')]:
+            if any(m['parent']==n['id'] for m in x['nodes']): continue
+            pg.click('#tabGraph'); pg.locator('#crumbs button').first.click()
+            for m in deep(n): pg.locator(f".node[data-id='{m['id']}'] .in").click(); pg.wait_for_timeout(60)
+            pg.wait_for_timeout(120); shown=pg.input_value('#src') if pg.locator('#ide').is_visible() else ''
+            if x['files']:
+                f,rs=n['src']
+                if shown!=x['files'][f] or pg.locator('#band div').count()!=len(rs) or n['title'] not in pg.inner_text('#where'): bad.append(n['id'])
+            elif shown!=n['code']: bad.append(n['id'])
+        ok('sample '+x['id'],good and not bad); bad and print('   wrong code:',bad)
+        for q in re.findall('“(.+?)”',x['hello']):
+            if q not in [n['title'] for n in x['nodes']]+[c for e2 in pg.evaluate("EXAMPLES.map(x=>x.card.title)") for c in [e2]]+['Technical','Threadline']: ok(f"{x['id']} mentions a part that exists: {q}",False)
     for w,h,nm in((390,800,'m'),(720,800,'t')):
         q=b.new_page(viewport={'width':w,'height':h}); q.add_init_script(MOCK); q.goto('http://localhost:8123/app/'); q.wait_for_timeout(300); q.screenshot(path=f'/tmp/{nm}1.png'); ok(nm+' no overflow',q.evaluate('document.documentElement.scrollWidth<=innerWidth')); q.click('#t-product'); q.wait_for_timeout(300); q.click('#tabCode'); q.wait_for_timeout(200); q.screenshot(path=f'/tmp/{nm}2.png'); ok(nm+' code no overflow',q.evaluate('document.documentElement.scrollWidth<=innerWidth'))
     q=b.new_page(); q.goto('http://localhost:8123/app/'); q.click('#t-blank'); q.fill('#box','x'); q.click('#send'); ok('outside Claude asks for key',q.locator('#ak').count()==1)

@@ -118,6 +118,6 @@ for base, dirs, names in os.walk(SRC):
     for f in names:
         if not f.endswith((".ipynb", ".png", ".jpg")): files[os.path.relpath(os.path.join(base, f), SRC).replace(os.sep, "/")] = open(os.path.join(base, f), encoding="utf-8").read()
 lic = open(os.path.join(SRC, "LICENSE")).read().strip()
-js = "/* Built by scripts/build_nanogpt_example.py from https://github.com/karpathy/nanoGPT at commit 3adf61e. Don't edit by hand.\nThe code excerpts are used under this licence:\n\n" + lic + "\n*/\n\"use strict\";\nconst EXAMPLES = [" + json.dumps(dict(id="nanogpt", card=card, hello=hello, main="model.py", doc=doc, files=dict(sorted(files.items()))), ensure_ascii=False, indent=1).replace("</", "<\\/") + "];\n"
+js = "/* Built by scripts/build_nanogpt_example.py from https://github.com/karpathy/nanoGPT at commit 3adf61e. Don't edit by hand.\nThe code excerpts are used under this licence:\n\n" + lic + "\n*/\n\"use strict\";\nconst EXAMPLES = [" + json.dumps(dict(id="nanogpt", group="AI models", card=card, hello=hello, main="model.py", doc=doc, files=dict(sorted(files.items()))), ensure_ascii=False, indent=1).replace("</", "<\\/") + "];\n"
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "example-nanogpt.js"), "w", encoding="utf-8").write(js)
 print(len(N), "parts", len(E), "links", sum(1 for x in N.values() if x.get("code")), "with code", len(js))

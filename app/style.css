@@ -43,6 +43,7 @@ h2{font-size:18px;font-weight:700;margin:32px 0 10px}
 .blank i,.tpl i{display:block;color:var(--ink-2);font-size:14px;line-height:1.4;margin-top:2px}
 .tpls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .tpl svg{width:100%;height:auto;aspect-ratio:16/9;stroke-width:initial;stroke:none;display:block}
+#examples>p{color:var(--ink-2);margin:-4px 0 0}#exampleList h3{font-size:15px;font-weight:600;color:var(--ink-2);margin:22px 0 10px}#exampleList .by{font-size:12.5px;margin-top:7px;opacity:.85}.tpl.ex{grid-column:1/-1}
 .ex{flex-direction:row;align-items:center;width:100%}.ex svg{width:min(330px,38%)}.ex>span{border-top:0;border-left:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:16px 20px}.ex b{font-size:20px}
 #recentList{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .rec{display:flex;align-items:center;background:var(--surface);border:1.5px solid var(--line);border-radius:12px}.rec:hover{border-color:var(--ink-2)}.rec button{background:none;border-color:transparent}.rec button:first-child{flex:1;text-align:left;padding:9px 13px;font-size:15px}.rec i{display:block;color:var(--ink-2);font-weight:400;font-size:13px}

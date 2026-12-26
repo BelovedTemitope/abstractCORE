@@ -26,6 +26,7 @@ SOFTWARE.
 "use strict";
 const EXAMPLES = [{
  "id": "nanogpt",
+ "group": "AI models",
  "card": {
   "title": "nanoGPT",
   "about": "A real AI model that writes text, from the big picture down to its code.",

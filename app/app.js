@@ -722,7 +722,8 @@ function load(j) {
 /* ---------- worked examples ---------- */
 const example = x => { const d = load(x.doc); d.chat = [{ id: uid("c"), who: "agent", text: x.hello }]; return d; };
 const openExample = id => { const x = EXAMPLES.find(x => x.id === id); if (x) open(example(x)); return !!x; };
-$("exampleList").innerHTML = EXAMPLES.map(x => `<button class="tpl ex" data-x="${x.id}" id="x-${x.id}">${thumb(load(x.doc))}<span><b>${esc(x.card.title)}</b><i>${esc(x.card.about)}</i><i>${esc(x.card.credit)}</i></span></button>`).join("");
+const GROUPS = ["APIs and libraries", "AI models", "Software"], groups = [...new Set([...GROUPS, ...EXAMPLES.map(x => x.group)])];
+$("exampleList").innerHTML = groups.map(g => [g, EXAMPLES.filter(x => x.group === g)]).filter(([, xs]) => xs.length).map(([g, xs]) => `<h3>${esc(g)}</h3><div class="tpls">${xs.map(x => `<button class="tpl${xs.length === 1 ? " ex" : ""}" data-x="${x.id}" id="x-${x.id}">${thumb(load(x.doc))}<span><b>${esc(x.card.title)}</b><i>${esc(x.card.about)}</i><i class="by">${esc(x.card.credit)}</i></span></button>`).join("")}</div>`).join("");
 $("exampleList").onclick = ev => { const b = ev.target.closest("[data-x]"); if (b) openExample(b.dataset.x); };
 addEventListener("hashchange", () => openExample(location.hash.slice(1)));
 
